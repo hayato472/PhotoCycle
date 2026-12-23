@@ -1,0 +1,31 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Open data
+/data/raw/
+/data/processed/
+/data/visualization/
+/data/cache/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
