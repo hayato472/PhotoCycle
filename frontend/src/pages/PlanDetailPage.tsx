@@ -4,8 +4,11 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
+import { lazy, Suspense } from "react";
 import { mockPlans } from "../mocks/mockPlans";
 import "../styles/PlanDetailPage.css";
+
+const PlanMap = lazy(() => import("../components/PlanMap"));
 
 export default function PlanDetailPage() {
   const navigate = useNavigate();
@@ -113,10 +116,15 @@ export default function PlanDetailPage() {
             </button>
           </div>
 
-          <div className="detail-map-placeholder">
-            <span>Mapbox</span>
-            <p>地図は次の工程で接続します</p>
-          </div>
+          <Suspense
+            fallback={
+              <div className="detail-map-placeholder">
+                <p>地図を読み込んでいます...</p>
+              </div>
+            }
+          >
+            <PlanMap />
+          </Suspense>
         </section>
 
         <section className="detail-timeline-section">
