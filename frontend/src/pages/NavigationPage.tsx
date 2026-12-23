@@ -1,16 +1,34 @@
 
-import { useState, useEffect, lazy, Suspense } from "react";
+import {
+  useState,
+  useEffect,
+  lazy,
+  Suspense,
+} from "react";
+
 import {
   useNavigate,
-  useParams,
   useLocation,
+  useParams,
 } from "react-router-dom";
+
 import { mockPlans } from "../mocks/mockPlans";
+import type { Plan } from "../mocks/mockPlans";
+
+import RadioIndicator from "../components/RadioIndicator";
+
 import "../styles/NavigationPage.css";
 
-const PlanMap = lazy(() => import("../components/PlanMap"));
+const PlanMap = lazy(
+  () => import("../components/PlanMap")
+);
 
 type NavigationPhase = "moving" | "shooting";
+
+type TransportMode =
+  | "徒歩"
+  | "シェアサイクル"
+  | "鉄道";
 
 type CurrentPosition = {
   latitude: number;
@@ -18,46 +36,116 @@ type CurrentPosition = {
   accuracy: number;
 };
 
+// 撮影記録の型定義
+
+export type ShootingRecord = {
+  stopId: string;
+  completedAt: string;
+  latitude: number;
+  longitude: number;
+};
+
 export default function NavigationPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { planId } = useParams();
 
-  const plan = mockPlans.find(
-    (item) => item.id === planId
-  );
+  // 再計算画面から戻った場合の情報
 
-  const searchConditions = location.state?.searchConditions
-    ?? location.state;
+  const resumedSession =
+    location.state?.resumeSession === true &&
+    location.state?.planId === planId
+      ? location.state
+      : null;
 
-  // 撮影進捗の管理
+  // 再計算後のプランを優先する
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const plan: Plan | undefined =
+    resumedSession?.activePlan &&
+    resumedSession.activePlan.id === planId
+      ? resumedSession.activePlan
+      : mockPlans.find(
+          (item) => item.id === planId
+        );
+
+  const searchConditions = resumedSession
+    ? resumedSession.searchConditions
+    : location.state?.searchConditions ??
+      location.state;
+
+  // 撮影進捗の復元
 
   const [completedStopIds, setCompletedStopIds] =
-    useState<string[]>([]);
+    useState<string[]>(() => {
+      const savedIds: string[] =
+        resumedSession?.completedStopIds ?? [];
+
+      return [
+        ...new Set(
+          savedIds.filter((id) =>
+            plan?.stops.some(
+              (stop) => stop.id === id
+            )
+          )
+        ),
+      ];
+    });
+
+  // 撮影記録の復元
+
+  const [shootingRecords, setShootingRecords] =
+    useState<ShootingRecord[]>(() => {
+      const savedRecords: ShootingRecord[] =
+        resumedSession?.shootingRecords ?? [];
+
+      return savedRecords.filter(
+        (record) =>
+          completedStopIds.includes(record.stopId)
+      );
+    });
+
+  const [currentIndex, setCurrentIndex] =
+    useState(() => {
+      if (!plan || plan.stops.length === 0) {
+        return 0;
+      }
+
+      const nextIndex = plan.stops.findIndex(
+        (stop) =>
+          !completedStopIds.includes(stop.id)
+      );
+
+      return nextIndex >= 0
+        ? nextIndex
+        : plan.stops.length - 1;
+    });
 
   const [phase, setPhase] =
-    useState<NavigationPhase>("moving");
+    useState<NavigationPhase>(
+      resumedSession?.phase === "shooting"
+        ? "shooting"
+        : "moving"
+    );
 
-  // 現在地の管理
+  // 現在地の復元
 
   const [position, setPosition] =
-    useState<CurrentPosition | null>(null);
+    useState<CurrentPosition | null>(
+      resumedSession?.position ?? null
+    );
 
-  const [gpsError, setGpsError] = useState("");
+  const [gpsError, setGpsError] =
+    useState("");
 
-  const [gpsEnabled, setGpsEnabled] = useState(false);
+  const [gpsEnabled, setGpsEnabled] =
+    useState<boolean>(
+      resumedSession?.gpsEnabled === true
+    );
 
-  // 移動手段の管理
+  const [positionIsFresh, setPositionIsFresh] =
+    useState(false);
 
-  const [selectedMode, setSelectedMode] = useState<
-    "徒歩" | "シェアサイクル" | "鉄道"
-  >("徒歩");
-
-  const [startedAt] = useState(
-    () => new Date().toISOString()
-  );
+  // 利用可能な移動手段
 
   const transportModes = [
     "徒歩",
@@ -65,13 +153,36 @@ export default function NavigationPage() {
     "鉄道",
   ] as const;
 
-  const availableModes = transportModes.filter((mode) => {
-    if (mode === "徒歩") return true;
-    if (mode === "シェアサイクル") {
-      return searchConditions?.cycle !== false;
-    }
-    return searchConditions?.train !== false;
-  });
+  const availableModes =
+    transportModes.filter((mode) => {
+      if (mode === "徒歩") return true;
+
+      if (mode === "シェアサイクル") {
+        return searchConditions?.cycle !== false;
+      }
+
+      return searchConditions?.train !== false;
+    });
+
+  // 選択していた移動手段の復元
+
+  const [selectedMode, setSelectedMode] =
+    useState<TransportMode>(() => {
+      const savedMode =
+        resumedSession?.selectedMode;
+
+      return availableModes.includes(savedMode)
+        ? savedMode
+        : "徒歩";
+    });
+
+  // 撮影開始時刻の復元
+
+  const [startedAt] = useState(
+    () =>
+      resumedSession?.startedAt ??
+      new Date().toISOString()
+  );
 
   // GPSによる現在地の継続取得
 
@@ -79,31 +190,37 @@ export default function NavigationPage() {
     if (!gpsEnabled) return;
 
     if (!navigator.geolocation) {
-      setGpsError("この端末では現在地を取得できません。");
+      setGpsError(
+        "この端末では現在地を取得できません。"
+      );
       return;
     }
 
-    const watchId = navigator.geolocation.watchPosition(
-      (result) => {
-        setPosition({
-          latitude: result.coords.latitude,
-          longitude: result.coords.longitude,
-          accuracy: result.coords.accuracy,
-        });
+    const watchId =
+      navigator.geolocation.watchPosition(
+        (result) => {
+          setPosition({
+            latitude: result.coords.latitude,
+            longitude: result.coords.longitude,
+            accuracy: result.coords.accuracy,
+          });
 
-        setGpsError("");
-      },
-      (error) => {
-        setGpsError(
-          `現在地を取得できませんでした：${error.message}`
-        );
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 5000,
-      }
-    );
+          setPositionIsFresh(true);
+          setGpsError("");
+        },
+        (error) => {
+          setPositionIsFresh(false);
+
+          setGpsError(
+            `現在地を取得できませんでした：${error.message}`
+          );
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 5000,
+        }
+      );
 
     return () => {
       navigator.geolocation.clearWatch(watchId);
@@ -129,7 +246,8 @@ export default function NavigationPage() {
 
   const currentStop = plan.stops[currentIndex];
 
-  const completedCount = completedStopIds.length;
+  const completedCount =
+    completedStopIds.length;
 
   const progress =
     (completedCount / plan.stops.length) * 100;
@@ -151,12 +269,18 @@ export default function NavigationPage() {
     : null;
 
   // ナビゲーション終了
+  // 撮影記録も完了画面に引き継ぐ
 
-  function finishNavigation(ids: string[]) {
+  function finishNavigation(
+    ids: string[],
+    records: ShootingRecord[] = shootingRecords
+  ) {
     navigate("/completion", {
       state: {
         planId: plan!.id,
+        activePlan: plan,
         completedStopIds: ids,
+        shootingRecords: records,
         startedAt,
         finishedAt: new Date().toISOString(),
         searchConditions,
@@ -171,7 +295,10 @@ export default function NavigationPage() {
     );
 
     if (confirmed) {
-      finishNavigation(completedStopIds);
+      finishNavigation(
+        completedStopIds,
+        shootingRecords
+      );
     }
   }
 
@@ -184,19 +311,55 @@ export default function NavigationPage() {
   // 撮影完了
 
   function handleShootingComplete() {
-    const nextCompletedIds = [
-      ...completedStopIds,
-      currentStop.id,
-    ];
-
-    setCompletedStopIds(nextCompletedIds);
-
-    if (isLastStop) {
-      finishNavigation(nextCompletedIds);
+    if (
+      completedStopIds.includes(currentStop.id)
+    ) {
       return;
     }
 
-    const nextStop = plan!.stops[currentIndex + 1];
+    // 撮影完了時刻と地点座標を記録
+
+    const newRecord: ShootingRecord = {
+      stopId: currentStop.id,
+      completedAt: new Date().toISOString(),
+      latitude: currentStop.latitude,
+      longitude: currentStop.longitude,
+    };
+
+    const nextShootingRecords = [
+      ...shootingRecords.filter(
+        (record) =>
+          record.stopId !== currentStop.id
+      ),
+      newRecord,
+    ];
+
+    const nextCompletedIds = [
+      ...new Set([
+        ...completedStopIds,
+        currentStop.id,
+      ]),
+    ];
+
+    setShootingRecords(nextShootingRecords);
+    setCompletedStopIds(nextCompletedIds);
+
+    const nextIndex = plan!.stops.findIndex(
+      (stop) =>
+        !nextCompletedIds.includes(stop.id)
+    );
+
+    // 最後の地点では最新の記録を直接渡す
+
+    if (nextIndex === -1) {
+      finishNavigation(
+        nextCompletedIds,
+        nextShootingRecords
+      );
+      return;
+    }
+
+    const nextStop = plan!.stops[nextIndex];
 
     const nextLeg = plan!.legs.find(
       (leg) =>
@@ -212,12 +375,35 @@ export default function NavigationPage() {
         : "徒歩"
     );
 
-    setCurrentIndex(currentIndex + 1);
+    setCurrentIndex(nextIndex);
     setPhase("moving");
+  }
+
+  // 再計算画面への情報引き継ぎ
+
+  function handleReplan() {
+    navigate(`/replan/${plan!.id}`, {
+      state: {
+        planId: plan!.id,
+        activePlan: plan,
+        currentIndex,
+        completedStopIds,
+        shootingRecords,
+        phase,
+        position,
+        gpsEnabled,
+        selectedMode,
+        startedAt,
+        searchConditions,
+      },
+    });
   }
 
   return (
     <main className="navigation-page">
+
+      {/* ヘッダー */}
+
       <header className="navigation-header">
         <button
           type="button"
@@ -262,7 +448,9 @@ export default function NavigationPage() {
           >
             <div
               className="navigation-progress-fill"
-              style={{ width: `${progress}%` }}
+              style={{
+                width: `${progress}%`,
+              }}
             />
           </div>
         </section>
@@ -278,7 +466,10 @@ export default function NavigationPage() {
             </span>
 
             <strong>
-              {String(currentIndex + 1).padStart(2, "0")}
+              {String(currentIndex + 1).padStart(
+                2,
+                "0"
+              )}
             </strong>
           </div>
 
@@ -290,7 +481,8 @@ export default function NavigationPage() {
             </span>
 
             <span>
-              仮の撮影時間：{currentStop.shootingMinutes}分
+              仮の撮影時間：
+              {currentStop.shootingMinutes}分
             </span>
           </div>
 
@@ -313,6 +505,7 @@ export default function NavigationPage() {
 
                 if (gpsEnabled) {
                   setPosition(null);
+                  setPositionIsFresh(false);
                   setGpsError("");
                 }
               }}
@@ -330,34 +523,46 @@ export default function NavigationPage() {
               </div>
             }
           >
-            <PlanMap plan={plan} position={position} />
+            <PlanMap
+              plan={plan}
+              position={position}
+            />
           </Suspense>
 
-          {gpsEnabled && !position && !gpsError && (
-            <p className="navigation-note">
-              現在地を取得しています...
-            </p>
-          )}
+          {gpsEnabled &&
+            !positionIsFresh &&
+            !gpsError && (
+              <p className="navigation-note">
+                現在地を取得しています...
+              </p>
+            )}
 
           {position && (
             <div className="navigation-gps-info">
-              <strong>現在地取得済み</strong>
+              <strong>
+                {positionIsFresh
+                  ? "現在地取得済み"
+                  : "最後に取得した位置情報"}
+              </strong>
 
               <p>
-                緯度：{position.latitude.toFixed(6)}
+                緯度：
+                {position.latitude.toFixed(6)}
               </p>
 
               <p>
-                経度：{position.longitude.toFixed(6)}
+                経度：
+                {position.longitude.toFixed(6)}
               </p>
 
               <p>
-                位置精度：約{Math.round(position.accuracy)}m
+                位置精度：約
+                {Math.round(position.accuracy)}m
               </p>
 
               <small>
                 地図右下の現在地ボタンを押すと、
-  現在地周辺の地図を表示できます。
+                取得した位置周辺の地図を表示できます。
               </small>
             </div>
           )}
@@ -380,15 +585,17 @@ export default function NavigationPage() {
                 <button
                   type="button"
                   key={mode}
-                  className={
-                    `navigation-transport-option ${
-                      selectedMode === mode
-                        ? "selected"
-                        : ""
-                    }`
+                  className={`navigation-transport-option ${
+                    selectedMode === mode
+                      ? "selected"
+                      : ""
+                  }`}
+                  aria-pressed={
+                    selectedMode === mode
                   }
-                  aria-pressed={selectedMode === mode}
-                  onClick={() => setSelectedMode(mode)}
+                  onClick={() =>
+                    setSelectedMode(mode)
+                  }
                 >
                   <div>
                     <strong>{mode}</strong>
@@ -400,9 +607,9 @@ export default function NavigationPage() {
                     </small>
                   </div>
 
-                  <span>
-                    {selectedMode === mode ? "●" : "○"}
-                  </span>
+                  <RadioIndicator
+                    selected={selectedMode === mode}
+                  />
                 </button>
               ))}
             </div>
@@ -427,7 +634,10 @@ export default function NavigationPage() {
 
             <div className="navigation-shooting-composition">
               <span>撮影する構図</span>
-              <strong>{currentStop.composition}</strong>
+
+              <strong>
+                {currentStop.composition}
+              </strong>
             </div>
           </section>
         )}
@@ -441,16 +651,15 @@ export default function NavigationPage() {
             const completed =
               completedStopIds.includes(stop.id);
 
-            const active = index === currentIndex;
+            const active =
+              index === currentIndex;
 
             return (
               <div
                 key={stop.id}
-                className={
-                  `navigation-stop-item ${
-                    completed ? "completed" : ""
-                  } ${active ? "active" : ""}`
-                }
+                className={`navigation-stop-item ${
+                  completed ? "completed" : ""
+                } ${active ? "active" : ""}`}
               >
                 <span className="navigation-stop-number">
                   {completed ? "✓" : index + 1}
@@ -483,18 +692,7 @@ export default function NavigationPage() {
           <button
             type="button"
             className="navigation-replan-button"
-            onClick={() =>
-              navigate(`/replan/${plan.id}`, {
-                state: {
-                  planId: plan.id,
-                  currentIndex,
-                  completedStopIds,
-                  position,
-                  startedAt,
-                  searchConditions,
-                },
-              })
-            }
+            onClick={handleReplan}
           >
             撮影プランを再計算
           </button>
@@ -516,6 +714,7 @@ export default function NavigationPage() {
             : "撮影完了・次の地点へ →"}
         </button>
       </footer>
+
     </main>
   );
 }

@@ -1,0 +1,366 @@
+
+/* ページ全体 */
+
+.completion-page {
+  min-height: 100dvh;
+  background: #10151D;
+  color: #F2F0ED;
+  font-family: inherit;
+  text-align: left;
+}
+
+.completion-page * {
+  box-sizing: border-box;
+}
+
+.completion-page h1,
+.completion-page h2 {
+  color: #F2F0ED;
+  letter-spacing: normal;
+}
+
+/* ヘッダー */
+
+.completion-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 16px;
+  background: #10151D;
+  border-bottom: 1px solid #39414D;
+}
+
+.completion-logo {
+  color: #F2F0ED;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+/* メインコンテンツ */
+
+.completion-content {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px 16px
+    calc(150px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 撮影完了メッセージ */
+
+.completion-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.completion-check-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 20px;
+  background: #292837;
+  color: #ACA3C4;
+  border: 1px solid #555164;
+  border-radius: 50%;
+}
+
+.completion-intro h1 {
+  margin: 0 0 12px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.completion-intro p {
+  margin: 0 0 12px;
+  color: #B8BDC5;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.completion-date {
+  color: #B8BDC5;
+  font-size: 13px;
+}
+
+/* 撮影結果の集計 */
+
+.completion-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.completion-summary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 112px;
+  padding: 16px 10px;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.completion-summary-card > span {
+  color: #B8BDC5;
+  font-size: 13px;
+}
+
+.completion-summary-card > strong {
+  color: #ACA3C4;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.completion-summary-card strong small {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.completion-summary-card .completion-duration {
+  font-size: clamp(17px, 5vw, 23px);
+  overflow-wrap: anywhere;
+}
+
+/* 地図 */
+
+.completion-map-section {
+  margin-bottom: 28px;
+}
+
+.completion-map-section h2,
+.completion-stops-section h2,
+.completion-share-card h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.completion-map-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 300px;
+  background: #1C232D;
+  color: #B8BDC5;
+  border: 1px solid #39414D;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.completion-note {
+  margin: 10px 0 0;
+  color: #B8BDC5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* 撮影済み地点一覧 */
+
+.completion-stops-section {
+  margin-bottom: 28px;
+}
+
+.completion-stop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.completion-stop-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 14px;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+}
+
+.completion-stop-check {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: #1E302C;
+  color: #83BBA3;
+  border: 1px solid #48685C;
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.completion-stop-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.completion-stop-info strong {
+  color: #F2F0ED;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.completion-stop-info small {
+  color: #B8BDC5;
+  font-size: 13px;
+}
+
+.completion-stop-status {
+  flex-shrink: 0;
+  color: #83BBA3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.completion-empty {
+  padding: 24px 16px;
+  background: #1C232D;
+  color: #B8BDC5;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* SNS投稿画像作成カード */
+
+.completion-share-card {
+  padding: 20px 16px;
+  margin-bottom: 16px;
+  background: #292837;
+  border: 1px solid #555164;
+  border-radius: 14px;
+}
+
+.completion-share-card h2 {
+  margin-bottom: 10px;
+}
+
+.completion-share-card p {
+  margin: 0 0 18px;
+  color: #B8BDC5;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+/* メインボタン */
+
+.completion-primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 14px 12px;
+  background: #ACA3C4;
+  color: #10151D;
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.completion-primary-button svg {
+  flex-shrink: 0;
+}
+
+.completion-primary-button:hover {
+  background: #C5BDD8;
+}
+
+/* 下部固定フッター */
+
+.completion-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 14px 16px
+    calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #10151D;
+  border-top: 1px solid #39414D;
+}
+
+/* 新しい撮影プラン作成 */
+
+.completion-secondary-button {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 16px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid #555164;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.completion-secondary-button:hover {
+  background: #292837;
+  border-color: #ACA3C4;
+}
+
+/* ホームに戻る */
+
+.completion-home-button {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  background: transparent;
+  color: #B8BDC5;
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.completion-home-button:hover {
+  color: #F2F0ED;
+  background: #1C232D;
+}
+
+/* キーボード操作 */
+
+.completion-page button:focus-visible {
+  outline: 2px solid #ACA3C4;
+  outline-offset: 3px;
+}

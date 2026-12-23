@@ -6,55 +6,95 @@ import "../styles/SearchConditionPage.css";
 export default function SearchConditionPage() {
   const navigate = useNavigate();
 
-  const [locationType, setLocationType] = useState("gps");
-  const [locationName, setLocationName] = useState("");
+  const [locationType, setLocationType] =
+    useState("gps");
+
+  const [locationName, setLocationName] =
+    useState("");
+
   const [cycle, setCycle] = useState(true);
   const [train, setTrain] = useState(true);
 
   const now = new Date();
+
   const localNow = new Date(
     now.getTime() - now.getTimezoneOffset() * 60000
   ).toISOString();
 
-  const [date, setDate] = useState(localNow.slice(0, 10));
-  const [time, setTime] = useState(localNow.slice(11, 16));
+  const [date, setDate] = useState(
+    localNow.slice(0, 10)
+  );
+
+  const [time, setTime] = useState(
+    localNow.slice(11, 16)
+  );
+
   const [prepTime, setPrepTime] = useState(15);
 
   return (
     <main className="search-page">
+
+      {/* ヘッダー */}
+
       <header className="search-header">
-        <button type="button" onClick={() => navigate("/")}>
+        <button
+          type="button"
+          aria-label="ホームに戻る"
+          onClick={() => navigate("/")}
+        >
           ←
         </button>
+
         <h1>撮影条件の設定</h1>
       </header>
 
       <div className="search-content">
+
         <p className="search-description">
           出発地点や移動手段を設定しよう。
         </p>
+
+        {/* 出発地点 */}
 
         <section className="search-section">
           <h2>出発地点</h2>
 
           <div className="location-options">
             {[
-              { id: "gps", label: "現在地を使用" },
-              { id: "search", label: "場所・駅名から検索" },
-              { id: "map", label: "地図から選択" },
+              {
+                id: "gps",
+                label: "現在地を使用",
+              },
+              {
+                id: "search",
+                label: "場所・駅名から検索",
+              },
+              {
+                id: "map",
+                label: "地図から選択",
+              },
             ].map((item) => (
               <button
                 type="button"
                 key={item.id}
                 className={`location-option ${
-                  locationType === item.id ? "selected" : ""
+                  locationType === item.id
+                    ? "selected"
+                    : ""
                 }`}
-                onClick={() => setLocationType(item.id)}
+                aria-pressed={
+                  locationType === item.id
+                }
+                onClick={() =>
+                  setLocationType(item.id)
+                }
               >
                 {item.label}
-                <span>
-                  {locationType === item.id ? "●" : "○"}
-                </span>
+
+                <span
+                  className="location-radio-icon"
+                  aria-hidden="true"
+                />
               </button>
             ))}
           </div>
@@ -71,7 +111,9 @@ export default function SearchConditionPage() {
               type="text"
               placeholder="駅名・施設名を入力"
               value={locationName}
-              onChange={(e) => setLocationName(e.target.value)}
+              onChange={(e) =>
+                setLocationName(e.target.value)
+              }
             />
           )}
 
@@ -82,10 +124,13 @@ export default function SearchConditionPage() {
           )}
         </section>
 
+        {/* 移動手段 */}
+
         <section className="search-section">
           <h2>移動手段</h2>
 
           <div className="transport-options">
+
             <button
               type="button"
               className="transport-option selected"
@@ -100,6 +145,7 @@ export default function SearchConditionPage() {
               className={`transport-option ${
                 cycle ? "selected" : ""
               }`}
+              aria-pressed={cycle}
               onClick={() => setCycle(!cycle)}
             >
               <span>シェアサイクル</span>
@@ -111,13 +157,17 @@ export default function SearchConditionPage() {
               className={`transport-option ${
                 train ? "selected" : ""
               }`}
+              aria-pressed={train}
               onClick={() => setTrain(!train)}
             >
               <span>鉄道</span>
               <small>{train ? "ON" : "OFF"}</small>
             </button>
+
           </div>
         </section>
+
+        {/* 出発日時 */}
 
         <section className="search-section">
           <h2>出発日時</h2>
@@ -125,17 +175,25 @@ export default function SearchConditionPage() {
           <div className="datetime-options">
             <input
               type="date"
+              aria-label="出発日"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) =>
+                setDate(e.target.value)
+              }
             />
 
             <input
               type="time"
+              aria-label="出発時刻"
               value={time}
-              onChange={(e) => setTime(e.target.value)}
+              onChange={(e) =>
+                setTime(e.target.value)
+              }
             />
           </div>
         </section>
+
+        {/* 撮影準備時間 */}
 
         <section className="search-section">
           <h2>撮影準備時間</h2>
@@ -146,9 +204,16 @@ export default function SearchConditionPage() {
                 type="button"
                 key={minutes}
                 className={`prep-option ${
-                  prepTime === minutes ? "selected" : ""
+                  prepTime === minutes
+                    ? "selected"
+                    : ""
                 }`}
-                onClick={() => setPrepTime(minutes)}
+                aria-pressed={
+                  prepTime === minutes
+                }
+                onClick={() =>
+                  setPrepTime(minutes)
+                }
               >
                 {minutes}分
               </button>
@@ -156,10 +221,14 @@ export default function SearchConditionPage() {
           </div>
 
           <p className="search-note">
-            撮影地点に到着してから撮影を始めるまでの準備時間
+            撮影地点に到着してから
+            撮影を始めるまでの準備時間
           </p>
         </section>
+
       </div>
+
+      {/* 固定フッター */}
 
       <footer className="search-footer">
         <button
@@ -183,6 +252,7 @@ export default function SearchConditionPage() {
           撮影プランを検索　→
         </button>
       </footer>
+
     </main>
   );
 }
