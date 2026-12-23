@@ -3,7 +3,15 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 import json
 import math
+import argparse
 
+from config import (
+    DEFAULT_MESH_CODE,
+    SOURCE_CRS,
+    get_citygml_path,
+    get_output_path,
+    create_output_directories
+)
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
@@ -190,34 +198,50 @@ def parse_citygml(input_path):
 
 def main():
 
-    mesh_code = "53391540"
-
-    input_path = (
-        INPUT_DIR / f"{mesh_code}_bldg_6697_op.gml"
+    parser = argparse.ArgumentParser(
+        description="Parse PLATEAU LOD1 geometry"
     )
 
-    OUTPUT_DIR.mkdir(
-        parents=True, exist_ok=True
+    parser.add_argument(
+        "--mesh",
+        default=DEFAULT_MESH_CODE,
+        help="Target mesh code"
     )
 
-    output_path = (
-        OUTPUT_DIR / f"{mesh_code}_lod1.json"
+    args = parser.parse_args()
+
+    mesh_code = args.mesh
+
+    input_path = get_citygml_path(mesh_code)
+
+    output_path = get_output_path(
+        mesh_code,
+        "lod1.json"
     )
 
-    buildings, counts, errors = parse_citygml(
+    if not input_path.is_file():
+        raise FileNotFoundError(input_path)
+
+    create_output_directories()
+
+    print("=== LOD1 parsing ===")
+    print("Mesh:", mesh_code)
+    print("Input:", input_path)
+
+    buildings, statistics, errors = parse_citygml(
         input_path
     )
 
-    result = {
+    output = {
         "mesh_code": mesh_code,
-        "source_crs": "EPSG:6697",
+        "source_crs": SOURCE_CRS,
         "coordinate_order": [
             "latitude",
             "longitude",
             "height"
         ],
         "lod": 1,
-        "statistics": dict(counts),
+        "statistics": dict(statistics),
         "errors": errors,
         "buildings": buildings
     }
@@ -225,36 +249,25 @@ def main():
     with output_path.open(
         "w", encoding="utf-8"
     ) as f:
+
         json.dump(
-            result,
+            output,
             f,
             ensure_ascii=False,
             separators=(",", ":")
         )
 
-    print("=== Parse result ===")
+    print("\n=== Parse result ===")
 
-    for key, value in counts.items():
+    for key, value in statistics.items():
         print(f"{key}: {value}")
 
-    print("\n=== Errors (first 5) ===")
+    print("\nErrors:", len(errors))
+
     for error in errors[:5]:
         print(error)
 
-    print("\n=== Sample geometry ===")
-
-    if buildings:
-        building = buildings[0]
-
-        print("Building ID:", building["id"])
-        print("Height:", building["height"])
-        print("Polygons:", len(building["polygons"]))
-        print(
-            "First coordinates:",
-            building["polygons"][0]["exterior"][:3]
-        )
-
-    print("\nOutput:", output_path)
+    print("Output:", output_path)
 
 
 if __name__ == "__main__":

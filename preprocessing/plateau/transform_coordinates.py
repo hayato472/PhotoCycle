@@ -2,6 +2,13 @@ from pathlib import Path
 import json
 
 import numpy as np
+import argparse
+
+from config import (
+    DEFAULT_MESH_CODE,
+    get_output_path,
+    create_output_directories
+)
 from pyproj import Transformer
 
 
@@ -9,12 +16,13 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 
 DATA_DIR = ROOT_DIR / "data/processed/buildings"
 
-SOURCE_CRS = "EPSG:6668"
-TARGET_CRS = "EPSG:6677"
-
-ORIGIN_LAT = 35.455
-ORIGIN_LON = 139.635
-ORIGIN_HEIGHT = 0.0
+from config import (
+    SOURCE_HORIZONTAL_CRS as SOURCE_CRS,
+    TARGET_HORIZONTAL_CRS as TARGET_CRS,
+    ORIGIN_LATITUDE as ORIGIN_LAT,
+    ORIGIN_LONGITUDE as ORIGIN_LON,
+    ORIGIN_HEIGHT
+)
 
 
 transformer = Transformer.from_crs(
@@ -83,14 +91,37 @@ def transform_building(building):
 
 def main():
 
-    mesh_code = "53391540"
-
-    input_path = (
-        DATA_DIR / f"{mesh_code}_lod1.json"
+    parser = argparse.ArgumentParser(
+        description="Transform PLATEAU coordinates"
     )
 
-    output_path = (
-        DATA_DIR / f"{mesh_code}_lod1_local.json"
+    parser.add_argument(
+        "--mesh",
+        default=DEFAULT_MESH_CODE
+    )
+
+    parser.add_argument(
+        "--lod",
+        type=int,
+        choices=[1, 2],
+        default=1
+    )
+
+    args = parser.parse_args()
+
+    mesh_code = args.mesh
+    lod = args.lod
+
+    create_output_directories()
+
+    input_path = get_output_path(
+        mesh_code,
+        f"lod{lod}.json"
+    )
+
+    output_path = get_output_path(
+        mesh_code,
+        f"lod{lod}_local.json"
     )
 
     with input_path.open(
@@ -98,14 +129,18 @@ def main():
     ) as f:
         data = json.load(f)
 
-    if data["source_crs"] != "EPSG:6697":
+        source_crs = data.get(
+        "source_crs",
+        data.get("crs")
+    )
+
+    if source_crs != "EPSG:6697":
         raise ValueError("Unexpected source CRS")
 
     if data["coordinate_order"] != [
         "latitude", "longitude", "height"
     ]:
         raise ValueError("Unexpected coordinate order")
-
     buildings = [
         transform_building(building)
         for building in data["buildings"]
