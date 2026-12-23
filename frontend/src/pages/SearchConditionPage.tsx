@@ -60,7 +60,9 @@ export default function SearchConditionPage() {
           </div>
 
           {locationType === "gps" && (
-            <p className="search-note">現在地取得機能は未接続です。</p>
+            <p className="search-note">
+              現在地取得機能は未接続です。
+            </p>
           )}
 
           {locationType === "search" && (
@@ -95,7 +97,9 @@ export default function SearchConditionPage() {
 
             <button
               type="button"
-              className={`transport-option ${cycle ? "selected" : ""}`}
+              className={`transport-option ${
+                cycle ? "selected" : ""
+              }`}
               onClick={() => setCycle(!cycle)}
             >
               <span>シェアサイクル</span>
@@ -104,7 +108,9 @@ export default function SearchConditionPage() {
 
             <button
               type="button"
-              className={`transport-option ${train ? "selected" : ""}`}
+              className={`transport-option ${
+                train ? "selected" : ""
+              }`}
               onClick={() => setTrain(!train)}
             >
               <span>鉄道</span>
@@ -160,15 +166,17 @@ export default function SearchConditionPage() {
           type="button"
           className="search-submit-button"
           onClick={() => {
-            console.log({
-              locationType,
-              locationName,
-              walk: true,
-              cycle,
-              train,
-              date,
-              time,
-              prepTime,
+            navigate("/calculating", {
+              state: {
+                locationType,
+                locationName,
+                walk: true,
+                cycle,
+                train,
+                date,
+                time,
+                prepTime,
+              },
             });
           }}
         >
@@ -178,4 +186,3 @@ export default function SearchConditionPage() {
     </main>
   );
 }
-

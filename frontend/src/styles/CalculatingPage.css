@@ -1,0 +1,208 @@
+
+.calculating-page {
+  min-height: 100dvh;
+  background: #10151D;
+  color: #F2F0ED;
+}
+
+.calculating-page * {
+  box-sizing: border-box;
+}
+
+.calculating-header {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.calculating-content {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px 16px 120px;
+}
+
+/* 天体アニメーション */
+
+.orbit-animation {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: 0 auto 32px;
+}
+
+.orbit-outer {
+  position: absolute;
+  inset: 12px;
+  border: 1px solid #39414D;
+  border-radius: 50%;
+}
+
+.orbit-inner {
+  position: absolute;
+  inset: 32px;
+  border: 1px solid #ACA3C4;
+  border-radius: 50%;
+  animation: orbit-rotation 5s linear infinite;
+}
+
+.orbit-sun {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #ACA3C4;
+  box-shadow: 0 0 32px rgba(172, 163, 196, 0.5);
+}
+
+.orbit-moon {
+  position: absolute;
+  top: -7px;
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #F2F0ED;
+  box-shadow: 0 0 12px rgba(242, 240, 237, 0.5);
+}
+
+@keyframes orbit-rotation {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* タイトル */
+
+.calculating-intro {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.calculating-intro h1 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.calculating-intro p {
+  margin: 0;
+  font-size: 15px;
+  color: #B8BDC5;
+}
+
+/* 計算処理の一覧 */
+
+.calculating-stages {
+  background: #1C232D;
+  border-radius: 16px;
+  padding: 4px 16px;
+}
+
+.calculating-stage {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 0;
+}
+
+.calculating-stage + .calculating-stage {
+  border-top: 1px solid #39414D;
+}
+
+.stage-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  background: #353345;
+  color: #ACA3C4;
+  border-radius: 12px;
+  font-size: 24px;
+}
+
+.stage-text h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.stage-text p {
+  margin: 0;
+  color: #B8BDC5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.calculating-note {
+  text-align: center;
+  margin: 20px 0 0;
+  color: #B8BDC5;
+  font-size: 12px;
+}
+
+/* キャンセルボタン */
+
+.calculating-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: #10151D;
+  border-top: 1px solid #303743;
+}
+
+.calculating-cancel-button {
+  display: block;
+  width: 100%;
+  max-width: 448px;
+  min-height: 56px;
+  margin: 0 auto;
+  background: transparent;
+  color: #ACA3C4;
+  border: 1px solid #ACA3C4;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.calculating-cancel-button:hover {
+  background: #1C232D;
+}
+
+.calculating-cancel-button:focus-visible {
+  outline: 2px solid #ACA3C4;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-inner {
+    animation: none;
+  }
+}
+.calculating-demo-button {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 16px;
+  padding: 12px;
+  background: #ACA3C4;
+  color: #10151D;
+  border: none;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}

@@ -1,5 +1,5 @@
 
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import "../styles/CalculatingPage.css";
 
 const stages = [
@@ -25,6 +25,7 @@ const stages = [
 
 export default function CalculatingPage() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   return (
     <main className="calculating-page">
@@ -35,9 +36,11 @@ export default function CalculatingPage() {
       <div className="calculating-content">
         <div className="orbit-animation" aria-hidden="true">
           <div className="orbit-outer" />
+
           <div className="orbit-inner">
             <div className="orbit-moon" />
           </div>
+
           <div className="orbit-sun" />
         </div>
 
@@ -61,9 +64,25 @@ export default function CalculatingPage() {
           ))}
         </div>
 
-        <p className="calculating-note">
-          開発モード：計算APIは未接続です
-        </p>
+        {import.meta.env.DEV && (
+          <>
+            <p className="calculating-note">
+              開発モード：計算APIは未接続です
+            </p>
+
+            <button
+              type="button"
+              className="calculating-demo-button"
+              onClick={() =>
+                navigate("/plans", {
+                  state: location.state,
+                })
+              }
+            >
+              サンプルプランを表示 →
+            </button>
+          </>
+        )}
       </div>
 
       <footer className="calculating-footer">
