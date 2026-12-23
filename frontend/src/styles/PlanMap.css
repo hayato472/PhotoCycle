@@ -1,38 +1,84 @@
 
-.plan-map-wrapper {
-  position: relative;
-  width: 100%;
-  height: 300px;
-  background: #1C232D;
-  border: 1px solid #39414D;
-  border-radius: 16px;
-  overflow: hidden;
-}
+/* 現在地マーカー */
 
-.plan-map-container {
-  width: 100%;
-  height: 100%;
-}
-
-.plan-map-error {
+.plan-map-current-position {
   position: absolute;
-  inset: 0;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* GPSの位置精度を示す円 */
+
+.plan-map-position-accuracy {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: rgba(87, 155, 232, 0.18);
+  border: 1px solid rgba(87, 155, 232, 0.55);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* 現在地を示す青い点 */
+
+.plan-map-position-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  background: #579BE8;
+  border: 3px solid #FFFFFF;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%);
+}
+
+/* 現在地へ移動するボタン */
+
+.plan-map-location-button {
+  position: absolute;
+  right: 14px;
+  bottom: 36px;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   background: #1C232D;
-  color: #B8BDC5;
-  text-align: center;
-  font-size: 14px;
+  color: #579BE8;
+  border: 1px solid #39414D;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
 }
 
-.plan-map-wrapper .mapboxgl-ctrl-group {
-  overflow: hidden;
-  border-radius: 8px;
+.plan-map-location-button:hover {
+  background: #353345;
 }
 
-.plan-map-wrapper .mapboxgl-ctrl-top-right {
-  top: 4px;
-  right: 4px;
+.plan-map-location-button:active {
+  background: #39414D;
+}
+
+.plan-map-location-button:focus-visible {
+  outline: 2px solid #F2F0ED;
+  outline-offset: 3px;
+}
+
+/* 凡例の現在地アイコン */
+
+.plan-map-current-legend {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  background: #579BE8;
+  border: 2px solid #FFFFFF;
+  border-radius: 50%;
 }

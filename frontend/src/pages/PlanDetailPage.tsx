@@ -1,206 +1,162 @@
 
+import { useState } from "react";
 import {
-  useLocation,
   useNavigate,
-  useParams,
+  useLocation,
 } from "react-router-dom";
-import { lazy, Suspense } from "react";
 import { mockPlans } from "../mocks/mockPlans";
-import "../styles/PlanDetailPage.css";
+import "../styles/PlanListPage.css";
 
-const PlanMap = lazy(() => import("../components/PlanMap"));
-
-export default function PlanDetailPage() {
+export default function PlanListPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { planId } = useParams();
 
-  const plan = mockPlans.find(
-    (item) => item.id === planId
+  const [selectedPlanId, setSelectedPlanId] =
+    useState(mockPlans[0].id);
+
+  const selectedPlan = mockPlans.find(
+    (plan) => plan.id === selectedPlanId
   );
 
-  const searchConditions = location.state;
-
-  const departureDate = searchConditions?.date;
-  const departureTime = searchConditions?.time;
-
-  const departure = departureDate && departureTime
-    ? new Date(`${departureDate}T${departureTime}:00`)
-    : null;
-
-  function formatTime(offset: number) {
-    if (!departure || Number.isNaN(departure.getTime())) {
-      return `出発から${offset}分`;
-    }
-
-    const time = new Date(
-      departure.getTime() + offset * 60 * 1000
-    );
-
-    return time.toLocaleTimeString("ja-JP", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
-  if (!plan) {
-    return (
-      <main className="plan-detail-page">
-        <p>撮影プランが見つかりません。</p>
-
-        <button
-          type="button"
-          onClick={() => navigate("/plans")}
-        >
-          プラン一覧に戻る
-        </button>
-      </main>
-    );
-  }
-
   return (
-    <main className="plan-detail-page">
-      <header className="plan-detail-header">
+    <main className="plan-list-page">
+
+      {/* ヘッダー */}
+
+      <header className="plan-list-header">
         <button
           type="button"
-          aria-label="プラン一覧に戻る"
+          aria-label="撮影条件設定に戻る"
           onClick={() =>
-            navigate("/plans", {
-              state: searchConditions,
+            navigate("/search", {
+              state: location.state,
             })
           }
         >
           ←
         </button>
 
-        <h1>撮影プラン詳細</h1>
+        <h1>撮影プラン</h1>
       </header>
 
-      <div className="plan-detail-content">
-        <section className="detail-overview">
-          <h2>{plan.title}</h2>
+      {/* メインコンテンツ */}
 
-          <p>{plan.description}</p>
-
-          <div className="detail-summary">
-            <div>
-              <span>所要時間</span>
-              <strong>{plan.duration}分</strong>
-            </div>
-
-            <div>
-              <span>撮影地点</span>
-              <strong>{plan.stops.length}地点</strong>
-            </div>
-          </div>
-
-          <p className="detail-transport">
-            {plan.transport}
-          </p>
-        </section>
-
-        <p className="detail-dev-note">
-          開発モード：サンプルプラン
+      <div className="plan-list-content">
+        <p className="plan-list-description">
+          あなたに合った撮影プランを選ぼう。
         </p>
 
-        <section className="detail-map-section">
-          <div className="detail-section-header">
-            <h2>撮影ルート</h2>
+        <p className="plan-dev-note">
+          開発モード：サンプルデータを表示しています
+        </p>
 
+        <div className="plan-list">
+          {mockPlans.map((plan) => (
             <button
               type="button"
-              className="detail-3d-button"
-              disabled
+              key={plan.id}
+              className={`plan-card ${
+                selectedPlanId === plan.id
+                  ? "selected"
+                  : ""
+              }`}
+              aria-pressed={
+                selectedPlanId === plan.id
+              }
+              onClick={() =>
+                setSelectedPlanId(plan.id)
+              }
             >
-              3D表示
-            </button>
-          </div>
 
-          <Suspense
-            fallback={
-              <div className="detail-map-placeholder">
-                <p>地図を読み込んでいます...</p>
+              {/* プラン名・選択状態 */}
+
+              <div className="plan-card-header">
+                <h2>{plan.title}</h2>
+
+                <span className="plan-select-icon" />
               </div>
-            }
-          >
-            <PlanMap />
-          </Suspense>
-        </section>
 
-        <section className="detail-timeline-section">
-          <h2>撮影タイムライン</h2>
+              <p className="plan-card-description">
+                {plan.description}
+              </p>
 
-          <div className="detail-timeline">
-            {plan.stops.map((stop, index) => {
-              const leg = plan.legs.find(
-                (item) => item.fromStopId === stop.id
-              );
+              {/* 所要時間・撮影地点数 */}
 
-              return (
-                <div
-                  className="timeline-item"
-                  key={stop.id}
-                >
-                  <div className="timeline-number">
-                    {index + 1}
+              <div className="plan-summary">
+                <span>
+                  所要時間：{plan.duration}分
+                </span>
+
+                <span>
+                  撮影：{plan.stops.length}地点
+                </span>
+              </div>
+
+              {/* 移動手段 */}
+
+              <p className="plan-transport">
+                {plan.transport}
+              </p>
+
+              {/* 撮影地点一覧 */}
+
+              <div className="plan-stops">
+                {plan.stops.map((stop, index) => (
+                  <div
+                    className="plan-stop"
+                    key={stop.id}
+                  >
+                    <span className="plan-stop-number">
+                      {index + 1}
+                    </span>
+
+                    <span className="plan-stop-name">
+                      {stop.name}
+                    </span>
+
+                    <span className="plan-stop-composition">
+                      {stop.composition}
+                    </span>
                   </div>
+                ))}
+              </div>
 
-                  <div className="timeline-body">
-                    <article className="timeline-card">
-                      <div className="timeline-card-header">
-                        <h3>{stop.name}</h3>
-
-                        <span className="timeline-arrival">
-                          {formatTime(stop.arrivalOffset)}
-                        </span>
-                      </div>
-
-                      <span className="timeline-composition">
-                        {stop.composition}
-                      </span>
-
-                      <div className="timeline-time">
-                        <span>仮の撮影予定時間</span>
-
-                        <strong>
-                          {formatTime(stop.arrivalOffset)}
-                          {" 〜 "}
-                          {formatTime(
-                            stop.arrivalOffset +
-                            stop.shootingMinutes
-                          )}
-                        </strong>
-                      </div>
-
-                      <div className="timeline-reason">
-                        <span>構図の候補</span>
-                        <p>{stop.reason}</p>
-                      </div>
-                    </article>
-
-                    {leg && (
-                      <div className="timeline-leg">
-                        <span>{leg.mode}</span>
-                        <span>{leg.duration}分</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <footer className="plan-detail-footer">
+      {/* 固定フッター */}
+
+      <footer className="plan-list-footer">
         <button
           type="button"
-          className="detail-start-button"
-          disabled
+          className="plan-change-button"
+          onClick={() =>
+            navigate("/search", {
+              state: location.state,
+            })
+          }
         >
-          ナビゲーションを開始 →
+          撮影条件を変更する
+        </button>
+
+        <button
+          type="button"
+          className="plan-detail-button"
+          disabled={!selectedPlan}
+          onClick={() => {
+            if (!selectedPlan) return;
+
+            navigate(`/plans/${selectedPlan.id}`, {
+              state: location.state,
+            });
+          }}
+        >
+          選択したプランの詳細を見る →
         </button>
       </footer>
+
     </main>
   );
 }

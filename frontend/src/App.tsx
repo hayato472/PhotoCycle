@@ -1,10 +1,17 @@
 
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+} from "react-router-dom";
+
 import HomePage from "./pages/HomePage";
 import SearchConditionPage from "./pages/SearchConditionPage";
 import CalculatingPage from "./pages/CalculatingPage";
 import PlanListPage from "./pages/PlanListPage";
 import PlanDetailPage from "./pages/PlanDetailPage";
+import NavigationPage from "./pages/NavigationPage";
+import ReplanPage from "./pages/ReplanPage";
 
 export default function App() {
   return (
@@ -30,6 +37,16 @@ export default function App() {
         <Route
           path="/plans/:planId"
           element={<PlanDetailPage />}
+        />
+
+        <Route
+          path="/navigation/:planId"
+          element={<NavigationPage />}
+        />
+
+        <Route
+          path="/replan/:planId"
+          element={<ReplanPage />}
         />
       </Routes>
     </BrowserRouter>
