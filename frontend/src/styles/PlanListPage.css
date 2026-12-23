@@ -3,38 +3,43 @@
   min-height: 100dvh;
   background: #10151D;
   color: #F2F0ED;
-}
-
-.plan-list-page * {
-  box-sizing: border-box;
+  font-family: inherit;
 }
 
 /* ヘッダー */
 
 .plan-list-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   max-width: 480px;
   margin: 0 auto;
-  padding: 20px 16px;
-}
-
-.plan-list-header button {
-  width: 44px;
-  height: 44px;
-  background: #1C232D;
-  color: #F2F0ED;
-  border: none;
-  border-radius: 12px;
-  font-size: 24px;
-  cursor: pointer;
+  padding: 16px;
+  background: #10151D;
+  border-bottom: 1px solid #39414D;
+  box-sizing: border-box;
 }
 
 .plan-list-header h1 {
   margin: 0;
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.plan-list-header button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  font-size: 22px;
+  cursor: pointer;
 }
 
 /* メインコンテンツ */
@@ -42,28 +47,32 @@
 .plan-list-content {
   max-width: 480px;
   margin: 0 auto;
-  padding: 0 16px 120px;
+  padding: 20px 16px 170px;
+  box-sizing: border-box;
 }
 
 .plan-list-description {
   margin: 0 0 12px;
   color: #B8BDC5;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.7;
 }
 
-.plan-list-note {
+.plan-dev-note {
   margin: 0 0 20px;
   color: #B8BDC5;
   font-size: 12px;
 }
 
-/* プランカード */
+/* プラン一覧 */
 
-.plan-cards {
+.plan-list {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
+
+/* プランカード */
 
 .plan-card {
   display: block;
@@ -71,54 +80,51 @@
   padding: 18px;
   background: #1C232D;
   color: #F2F0ED;
-  border: 1px solid #39414D;
+  border: 2px solid #39414D;
   border-radius: 16px;
   text-align: left;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.2s, border-color 0.2s;
+  box-sizing: border-box;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.plan-card:hover {
+  background: #252C37;
 }
 
 .plan-card.selected {
-  background: #292936;
+  background: #292837;
   border-color: #ACA3C4;
 }
+
+/* カードヘッダー */
 
 .plan-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 10px;
 }
 
 .plan-card-header h2 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
 }
 
-/* ラジオボタン */
+/* 選択アイコン */
 
 .plan-select-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  display: block;
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border: 2px solid #777E89;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #B8BDC5;
   border-radius: 50%;
-  transition: border-color 0.2s;
-}
-
-.plan-select-icon::after {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ACA3C4;
-  transform: scale(0);
-  transition: transform 0.15s ease;
+  box-sizing: border-box;
 }
 
 .plan-card.selected .plan-select-icon {
@@ -126,36 +132,53 @@
 }
 
 .plan-card.selected .plan-select-icon::after {
-  transform: scale(1);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  background: #ACA3C4;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  content: "";
 }
 
+/* プランの説明 */
+
 .plan-card-description {
-  margin: 8px 0 16px;
+  margin: 0 0 16px;
   color: #B8BDC5;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
-/* プラン概要 */
+/* 所要時間・撮影地点数 */
 
 .plan-summary {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
+  margin-bottom: 12px;
 }
 
 .plan-summary span {
-  padding: 8px 10px;
+  padding: 10px 8px;
   background: #10151D;
+  color: #F2F0ED;
   border-radius: 8px;
   font-size: 13px;
-  color: #F2F0ED;
+  font-weight: 600;
+  text-align: center;
 }
 
+/* 移動手段 */
+
 .plan-transport {
-  margin: 12px 0 16px;
+  margin: 0 0 16px;
+  color: #ACA3C4;
   font-size: 13px;
-  color: #B8BDC5;
+  font-weight: 600;
+  line-height: 1.6;
 }
 
 /* 撮影地点一覧 */
@@ -163,8 +186,8 @@
 .plan-stops {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 16px;
+  gap: 8px;
+  padding-top: 14px;
   border-top: 1px solid #39414D;
 }
 
@@ -172,28 +195,32 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 38px;
 }
 
 .plan-stop-number {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   background: #ACA3C4;
   color: #10151D;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
 }
 
 .plan-stop-name {
   flex: 1;
+  min-width: 0;
+  color: #F2F0ED;
   font-size: 14px;
+  font-weight: 600;
 }
 
-.plan-composition {
+.plan-stop-composition {
   flex-shrink: 0;
   padding: 5px 10px;
   background: #353345;
@@ -202,55 +229,69 @@
   font-size: 12px;
 }
 
-/* 撮影条件変更ボタン */
-
-.plan-change-button {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 20px;
-  background: transparent;
-  color: #ACA3C4;
-  border: 1px solid #ACA3C4;
-  border-radius: 12px;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-/* 画面下部の固定ボタン */
+/* 固定フッター */
 
 .plan-list-footer {
   position: fixed;
+  right: 0;
   bottom: 0;
   left: 0;
-  right: 0;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 14px 16px
+    calc(14px + env(safe-area-inset-bottom, 0px));
   background: #10151D;
-  border-top: 1px solid #303743;
+  border-top: 1px solid #39414D;
+  box-sizing: border-box;
 }
 
-.plan-detail-button {
-  display: block;
+/* 条件変更ボタン */
+
+.plan-change-button {
   width: 100%;
-  max-width: 448px;
-  min-height: 56px;
-  margin: 0 auto;
-  padding: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+  background: transparent;
+  color: #F2F0ED;
+  border: 1px solid #555164;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan-change-button:hover {
+  background: #1C232D;
+}
+
+/* 詳細画面への遷移ボタン */
+
+.plan-detail-button {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
   background: #ACA3C4;
   color: #10151D;
   border: none;
-  border-radius: 14px;
+  border-radius: 12px;
+  font-family: inherit;
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.plan-detail-button:active {
-  opacity: 0.8;
+.plan-detail-button:hover {
+  background: #C5BDD8;
 }
 
 .plan-detail-button:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
