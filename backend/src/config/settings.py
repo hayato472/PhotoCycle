@@ -1,0 +1,74 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import (
+    BaseSettings,
+    SettingsConfigDict
+)
+
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+ROOT_DIR = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+    app_name: str = "PhotoCycle API"
+
+    odpt_api_key: str = ""
+
+    mapbox_access_token: str = ""
+
+    weather_api_base_url: str = (
+        "https://api.open-meteo.com/v1"
+    )
+
+    data_dir: Path = ROOT_DIR / "data"
+
+    @property
+    def resolved_data_dir(self) -> Path:
+
+        if self.data_dir.is_absolute():
+            return self.data_dir.resolve()
+
+        return (
+            BACKEND_DIR / self.data_dir
+        ).resolve()
+
+    @property
+    def building_data_dir(self) -> Path:
+
+        return (
+            self.resolved_data_dir
+            / "processed"
+            / "buildings"
+        )
+
+    @property
+    def building_mesh_path(self) -> Path:
+
+        return (
+            self.building_data_dir
+            / "yokohama_hybrid_mesh.npz"
+        )
+
+    @property
+    def building_report_path(self) -> Path:
+
+        return (
+            self.building_data_dir
+            / "yokohama_hybrid_report.json"
+        )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+
+    return Settings()
