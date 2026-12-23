@@ -1,0 +1,153 @@
+{
+  "dataset": "PLATEAU Yokohama",
+  "dataset_id": "plateau-14100-yokohama-shi-2024",
+  "year": 2024,
+  "specification_version": 4,
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-14100-yokohama-shi-2024",
+  "archive": "14100_yokohama-shi_city_2024_citygml_2_op.zip",
+  "archive_md5": "2c99b5e91db110c36a65160a9b12735a",
+  "target_meshes": [
+    "53391429",
+    "53391439",
+    "53391449",
+    "53391459",
+    "53391469",
+    "53391520",
+    "53391521",
+    "53391522",
+    "53391530",
+    "53391531",
+    "53391532",
+    "53391540",
+    "53391541",
+    "53391542",
+    "53391550",
+    "53391551",
+    "53391552",
+    "53391560",
+    "53391561",
+    "53391562"
+  ],
+  "found_meshes": [
+    "53391429",
+    "53391439",
+    "53391449",
+    "53391459",
+    "53391469",
+    "53391520",
+    "53391521",
+    "53391522",
+    "53391530",
+    "53391531",
+    "53391532",
+    "53391540",
+    "53391541",
+    "53391542",
+    "53391550",
+    "53391551",
+    "53391560",
+    "53391561",
+    "53391562"
+  ],
+  "missing_meshes": [
+    "53391552"
+  ],
+  "extracted_files": [
+    {
+      "mesh_code": "53391429",
+      "filename": "53391429_bldg_6697_op.gml",
+      "size_bytes": 37644215
+    },
+    {
+      "mesh_code": "53391439",
+      "filename": "53391439_bldg_6697_op.gml",
+      "size_bytes": 45769265
+    },
+    {
+      "mesh_code": "53391449",
+      "filename": "53391449_bldg_6697_op.gml",
+      "size_bytes": 48311216
+    },
+    {
+      "mesh_code": "53391459",
+      "filename": "53391459_bldg_6697_op.gml",
+      "size_bytes": 33939275
+    },
+    {
+      "mesh_code": "53391469",
+      "filename": "53391469_bldg_6697_op.gml",
+      "size_bytes": 29876019
+    },
+    {
+      "mesh_code": "53391520",
+      "filename": "53391520_bldg_6697_op.gml",
+      "size_bytes": 39595289
+    },
+    {
+      "mesh_code": "53391521",
+      "filename": "53391521_bldg_6697_op.gml",
+      "size_bytes": 55798826
+    },
+    {
+      "mesh_code": "53391522",
+      "filename": "53391522_bldg_6697_op.gml",
+      "size_bytes": 66491307
+    },
+    {
+      "mesh_code": "53391530",
+      "filename": "53391530_bldg_6697_op.gml",
+      "size_bytes": 223813995
+    },
+    {
+      "mesh_code": "53391531",
+      "filename": "53391531_bldg_6697_op.gml",
+      "size_bytes": 120858447
+    },
+    {
+      "mesh_code": "53391532",
+      "filename": "53391532_bldg_6697_op.gml",
+      "size_bytes": 6144303
+    },
+    {
+      "mesh_code": "53391540",
+      "filename": "53391540_bldg_6697_op.gml",
+      "size_bytes": 64608069
+    },
+    {
+      "mesh_code": "53391541",
+      "filename": "53391541_bldg_6697_op.gml",
+      "size_bytes": 9612556
+    },
+    {
+      "mesh_code": "53391542",
+      "filename": "53391542_bldg_6697_op.gml",
+      "size_bytes": 70384
+    },
+    {
+      "mesh_code": "53391550",
+      "filename": "53391550_bldg_6697_op.gml",
+      "size_bytes": 35330350
+    },
+    {
+      "mesh_code": "53391551",
+      "filename": "53391551_bldg_6697_op.gml",
+      "size_bytes": 18368
+    },
+    {
+      "mesh_code": "53391560",
+      "filename": "53391560_bldg_6697_op.gml",
+      "size_bytes": 54959905
+    },
+    {
+      "mesh_code": "53391561",
+      "filename": "53391561_bldg_6697_op.gml",
+      "size_bytes": 4476810
+    },
+    {
+      "mesh_code": "53391562",
+      "filename": "53391562_bldg_6697_op.gml",
+      "size_bytes": 785027
+    }
+  ],
+  "total_size_bytes": 878103626
+}
