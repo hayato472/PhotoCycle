@@ -1,0 +1,181 @@
+
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import "../styles/SearchConditionPage.css";
+
+export default function SearchConditionPage() {
+  const navigate = useNavigate();
+
+  const [locationType, setLocationType] = useState("gps");
+  const [locationName, setLocationName] = useState("");
+  const [cycle, setCycle] = useState(true);
+  const [train, setTrain] = useState(true);
+
+  const now = new Date();
+  const localNow = new Date(
+    now.getTime() - now.getTimezoneOffset() * 60000
+  ).toISOString();
+
+  const [date, setDate] = useState(localNow.slice(0, 10));
+  const [time, setTime] = useState(localNow.slice(11, 16));
+  const [prepTime, setPrepTime] = useState(15);
+
+  return (
+    <main className="search-page">
+      <header className="search-header">
+        <button type="button" onClick={() => navigate("/")}>
+          ←
+        </button>
+        <h1>撮影条件の設定</h1>
+      </header>
+
+      <div className="search-content">
+        <p className="search-description">
+          出発地点や移動手段を設定しよう。
+        </p>
+
+        <section className="search-section">
+          <h2>出発地点</h2>
+
+          <div className="location-options">
+            {[
+              { id: "gps", label: "現在地を使用" },
+              { id: "search", label: "場所・駅名から検索" },
+              { id: "map", label: "地図から選択" },
+            ].map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`location-option ${
+                  locationType === item.id ? "selected" : ""
+                }`}
+                onClick={() => setLocationType(item.id)}
+              >
+                {item.label}
+                <span>
+                  {locationType === item.id ? "●" : "○"}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {locationType === "gps" && (
+            <p className="search-note">現在地取得機能は未接続です。</p>
+          )}
+
+          {locationType === "search" && (
+            <input
+              className="location-input"
+              type="text"
+              placeholder="駅名・施設名を入力"
+              value={locationName}
+              onChange={(e) => setLocationName(e.target.value)}
+            />
+          )}
+
+          {locationType === "map" && (
+            <div className="map-placeholder">
+              地図選択機能は実装予定です
+            </div>
+          )}
+        </section>
+
+        <section className="search-section">
+          <h2>移動手段</h2>
+
+          <div className="transport-options">
+            <button
+              type="button"
+              className="transport-option selected"
+              disabled
+            >
+              <span>徒歩</span>
+              <small>常に有効</small>
+            </button>
+
+            <button
+              type="button"
+              className={`transport-option ${cycle ? "selected" : ""}`}
+              onClick={() => setCycle(!cycle)}
+            >
+              <span>シェアサイクル</span>
+              <small>{cycle ? "ON" : "OFF"}</small>
+            </button>
+
+            <button
+              type="button"
+              className={`transport-option ${train ? "selected" : ""}`}
+              onClick={() => setTrain(!train)}
+            >
+              <span>鉄道</span>
+              <small>{train ? "ON" : "OFF"}</small>
+            </button>
+          </div>
+        </section>
+
+        <section className="search-section">
+          <h2>出発日時</h2>
+
+          <div className="datetime-options">
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+
+            <input
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+          </div>
+        </section>
+
+        <section className="search-section">
+          <h2>撮影準備時間</h2>
+
+          <div className="prep-options">
+            {[5, 10, 15, 30].map((minutes) => (
+              <button
+                type="button"
+                key={minutes}
+                className={`prep-option ${
+                  prepTime === minutes ? "selected" : ""
+                }`}
+                onClick={() => setPrepTime(minutes)}
+              >
+                {minutes}分
+              </button>
+            ))}
+          </div>
+
+          <p className="search-note">
+            撮影地点に到着してから撮影を始めるまでの準備時間
+          </p>
+        </section>
+      </div>
+
+      <footer className="search-footer">
+        <button
+          type="button"
+          className="search-submit-button"
+          onClick={() => {
+            console.log({
+              locationType,
+              locationName,
+              walk: true,
+              cycle,
+              train,
+              date,
+              time,
+              prepTime,
+            });
+          }}
+        >
+          撮影プランを検索　→
+        </button>
+      </footer>
+    </main>
+  );
+}
+

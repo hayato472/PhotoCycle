@@ -1,0 +1,242 @@
+
+.search-page {
+  min-height: 100dvh;
+  background: #10151D;
+  color: #F2F0ED;
+  color-scheme: dark;
+}
+
+.search-page * {
+  box-sizing: border-box;
+}
+
+.search-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 16px;
+}
+
+.search-header button {
+  width: 44px;
+  height: 44px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: none;
+  border-radius: 12px;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.search-header h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.search-content {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 16px 120px;
+}
+
+.search-description {
+  color: #B8BDC5;
+  font-size: 14px;
+  margin: 0 0 24px;
+}
+
+.search-section {
+  margin-bottom: 28px;
+}
+
+.search-section h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+/* 出発地点 */
+
+.location-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.location-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 16px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.location-option.selected {
+  border-color: #ACA3C4;
+  background: #353345;
+}
+
+.location-option span {
+  color: #ACA3C4;
+}
+
+.location-input {
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid #ACA3C4;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.map-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 180px;
+  margin-top: 12px;
+  background: #1C232D;
+  border-radius: 12px;
+  color: #B8BDC5;
+  font-size: 14px;
+}
+
+/* 移動手段 */
+
+.transport-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.transport-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 90px;
+  padding: 12px 4px;
+  background: #1C232D;
+  color: #B8BDC5;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.transport-option.selected {
+  background: #353345;
+  color: #F2F0ED;
+  border-color: #ACA3C4;
+}
+
+.transport-option small {
+  color: #B8BDC5;
+  font-size: 12px;
+}
+
+.transport-option:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+/* 出発日時 */
+
+.datetime-options {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 10px;
+}
+
+.datetime-options input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+/* 撮影準備時間 */
+
+.prep-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.prep-option {
+  min-height: 48px;
+  background: #1C232D;
+  color: #B8BDC5;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.prep-option.selected {
+  background: #353345;
+  color: #F2F0ED;
+  border-color: #ACA3C4;
+}
+
+.search-note {
+  margin: 10px 0 0;
+  color: #B8BDC5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 画面下部の固定ボタン */
+
+.search-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: #10151D;
+  border-top: 1px solid #303743;
+}
+
+.search-submit-button {
+  display: block;
+  width: 100%;
+  max-width: 448px;
+  min-height: 56px;
+  margin: 0 auto;
+  background: #ACA3C4;
+  color: #10151D;
+  border: none;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.search-submit-button:active {
+  opacity: 0.8;
+}
+
+.search-page button:focus-visible,
+.search-page input:focus-visible {
+  outline: 2px solid #ACA3C4;
+  outline-offset: 2px;
+}
