@@ -26,7 +26,26 @@ ARCHIVE_PATH = (
     RAW_DIR
     / "14100_yokohama-shi_city_2024_citygml_2_op.zip"
 )
+DATASET_SOURCE_URL = (
+    "https://www.geospatial.jp/ckan/dataset/"
+    "plateau-14100-yokohama-shi-2024"
+)
 
+DATASET_SPECIFICATION_VERSION = 4
+
+ARCHIVE_DOWNLOAD_URL = (
+    "https://assets.cms.plateau.reearth.io/assets/"
+    "04/96d45a-a30b-4c9f-88c0-c1323b5a0f86/"
+    "14100_yokohama-shi_city_2024_citygml_2_op.zip"
+)
+
+ARCHIVE_MD5 = "2c99b5e91db110c36a65160a9b12735a"
+
+ARCHIVE_SIZE_BYTES = 2777093929
+
+EXPECTED_MISSING_MESH_CODES = (
+    "53391552",
+)
 
 # Coordinate reference systems
 
