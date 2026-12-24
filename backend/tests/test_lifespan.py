@@ -21,7 +21,8 @@ VALID_OBSERVATION = {
 @pytest.fixture
 def configured_app(
     monkeypatch,
-    sample_mesh_files
+    sample_mesh_files,
+    tmp_path
 ):
 
     mesh_path, report_path = sample_mesh_files
@@ -29,7 +30,9 @@ def configured_app(
     settings = SimpleNamespace(
         app_name="PhotoCycle API",
         building_mesh_path=mesh_path,
-        building_report_path=report_path
+        building_report_path=report_path,
+        ephemeris_path=tmp_path / "de440s.bsp",
+        astronomy_metadata_path=tmp_path / "astronomy.json",
     )
 
     monkeypatch.setattr(
@@ -39,7 +42,6 @@ def configured_app(
     )
 
     return main.app
-
 
 def test_successful_startup(configured_app):
 
@@ -266,5 +268,104 @@ def test_startup_with_corrupted_mesh(
 
     assert (
         configured_app.state.visibility_service
+        is None
+    )
+def test_astronomy_status_without_data(configured_app):
+
+    with TestClient(configured_app) as client:
+
+        response = client.get(
+            "/api/astronomy/status"
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["ready"] is False
+        assert data["ephemeris"] is None
+
+        assert (
+            configured_app.state.astronomy_service
+            is None
+        )
+
+
+def test_astronomy_api_without_data(configured_app):
+
+    with TestClient(configured_app) as client:
+
+        response = client.post(
+            "/api/astronomy/position",
+            json={
+                "body": "sun",
+                "observer": {
+                    "latitude": 35.4549,
+                    "longitude": 139.6314,
+                    "ellipsoid_height_m": 10.0,
+                },
+                "datetime_value": (
+                    "2027-01-01T12:00:00+09:00"
+                ),
+            },
+        )
+
+        assert response.status_code == 503
+
+
+def test_visibility_independent_of_astronomy(
+    configured_app
+):
+
+    with TestClient(configured_app) as client:
+
+        visibility = client.get(
+            "/api/visibility/status"
+        )
+
+        astronomy = client.get(
+            "/api/astronomy/status"
+        )
+
+        health = client.get(
+            "/api/health"
+        )
+
+        assert visibility.status_code == 200
+        assert visibility.json()["ready"] is True
+
+        assert astronomy.status_code == 200
+        assert astronomy.json()["ready"] is False
+
+        assert health.status_code == 200
+
+        assert health.json() == {
+            "status": "ok"
+        }
+
+
+def test_service_state_after_shutdown(
+    configured_app
+):
+
+    with TestClient(configured_app):
+
+        assert (
+            configured_app.state.visibility_service
+            is not None
+        )
+
+        assert (
+            configured_app.state.astronomy_service
+            is None
+        )
+
+    assert (
+        configured_app.state.visibility_service
+        is None
+    )
+
+    assert (
+        configured_app.state.astronomy_service
         is None
     )
