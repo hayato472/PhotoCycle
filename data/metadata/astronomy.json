@@ -1,0 +1,141 @@
+{
+  "dataset": "DE440s",
+  "provider": "NASA JPL / NAIF",
+  "source": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/",
+  "download_url": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp",
+  "checksum_url": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/aa_checksums.txt",
+  "source_last_modified": "2020-12-21T19:39:26Z",
+  "file": "data/raw/astronomy/de440s.bsp",
+  "verification": {
+    "status": "success",
+    "filename": "de440s.bsp",
+    "size_bytes": 32726016,
+    "hashes": {
+      "md5": "3917ee56769db332790c751e2168843d",
+      "sha256": "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2"
+    },
+    "format": "SPICE SPK",
+    "bodies": {
+      "sun": {
+        "naif_id": 10,
+        "available": true
+      },
+      "earth": {
+        "naif_id": 399,
+        "available": true
+      },
+      "moon": {
+        "naif_id": 301,
+        "available": true
+      }
+    },
+    "segment_count": 14,
+    "segments": [
+      {
+        "center": 0,
+        "target": 1,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 2,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 3,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 4,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 5,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 6,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 7,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 8,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 9,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 0,
+        "target": 10,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 3,
+        "target": 301,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 3,
+        "target": 399,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 1,
+        "target": 199,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      },
+      {
+        "center": 2,
+        "target": 299,
+        "start_jd": 2396752.5,
+        "end_jd": 2506352.5
+      }
+    ],
+    "coverage": {
+      "time_scale": "TDB",
+      "start_jd": 2396752.5,
+      "end_jd": 2506352.5,
+      "start_calendar": [
+        1849.0,
+        12.0,
+        26.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "end_calendar": [
+        2150.0,
+        1.0,
+        22.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

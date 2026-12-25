@@ -1,0 +1,1706 @@
+# PhotoCycle Backend — Runtime and Operations Guide
+
+## 1. 概要
+
+本ドキュメントは、PhotoCycleのバックエンドに関する環境構築、データ準備、起動、動作確認、性能管理、障害対応およびデプロイ時の運用方針をまとめたものである。
+
+共同開発者が同一の開発環境を再現し、安定した状態で開発を継続できることを目的とする。
+
+### 1.1 対象機能
+
+現時点で実装および動作検証を完了している主な機能は以下のとおりである。
+
+- PLATEAU建物データの取得および前処理
+- LOD1・LOD2の建物モデル統合
+- 建物遮蔽判定
+- NASA JPL天体暦の取得および整合性検証
+- 太陽および月の位置計算
+- 天体イベント探索
+- 撮影時間帯探索
+- REST API
+- 自動テストおよびCI
+
+天体計算と建物遮蔽判定を組み合わせた撮影条件評価は、今後の開発対象である。
+
+### 1.2 関連ドキュメント
+
+| ファイル | 内容 |
+|---|---|
+| plateau_preprocessing.md | PLATEAUデータの取得・前処理 |
+| visibility_engine.md | 建物遮蔽判定エンジンの実装仕様 |
+| astronomy_engine.md | 天体計算エンジンの実装仕様 |
+| astronomy_benchmark.md | 天体計算の精度・性能評価 |
+| backend_runtime.md | バックエンドの環境構築・運用 |
+
+---
+
+## 2. バックエンドの実行構成
+
+### 2.1 システム構成
+
+```text
+Frontend
+  React / TypeScript / Vite
+          |
+          | HTTP / JSON
+          v
+Backend
+  Uvicorn / FastAPI
+          |
+          +-- Controller
+          |
+          +-- DTO
+          |
+          +-- Service
+          |     |
+          |     +-- VisibilityService
+          |     |
+          |     +-- AstronomyService
+          |
+          +-- Algorithm
+          |     |
+          |     +-- Geometry
+          |     +-- Astronomy
+          |
+          +-- Repository
+                |
+                +-- BuildingRepository
+                |
+                +-- EphemerisRepository
+```
+
+### 2.2 各層の役割
+
+| 層 | 役割 |
+|---|---|
+| Controller | HTTPリクエストの受付とレスポンスの返却 |
+| DTO | 入出力データの形式定義と検証 |
+| Service | ユースケースに対応する処理の統合 |
+| Algorithm | 天体計算、座標変換、レイキャスティングなどの計算 |
+| Repository | データファイルの読み込みと整合性検証 |
+| Model | ドメインモデルの定義 |
+| Config | 環境変数および設定値の管理 |
+| Client | 外部APIとの通信を担当するための層 |
+
+Client層による外部サービスの本格的な統合は今後実施する。
+
+### 2.3 データ保持方式
+
+現在のバックエンドは、建物モデルおよび天体暦を起動時に読み込み、同一プロセス内で再利用する。
+
+リクエストごとに大容量のデータファイルを読み込み直す構成にはしない。
+
+現段階では、リレーショナルデータベースを必要としない。
+
+---
+
+## 3. 必要な実行環境
+
+### 3.1 ソフトウェア
+
+| 項目 | 使用環境 |
+|---|---|
+| 開発環境 | GitHub Codespaces |
+| OS | Debian GNU/Linux 12 |
+| Python | 3.12系 |
+| Node.js | 24系 |
+| Pythonパッケージ管理 | pip |
+| JavaScriptパッケージ管理 | npm |
+| バージョン管理 | Git |
+| APIフレームワーク | FastAPI |
+| ASGIサーバー | Uvicorn |
+
+Pythonライブラリのバージョンはbackend/requirements.txtで管理する。
+
+フロントエンドの依存関係はfrontend/package.jsonおよびfrontend/package-lock.jsonで管理する。
+
+### 3.2 開発環境のリソース
+
+性能評価に使用したCodespacesの構成：
+
+| 項目 | 内容 |
+|---|---|
+| CPU | AMD EPYC 7763 |
+| 論理CPU数 | 2 |
+| メモリ | 7.8GiB |
+| Swap | なし |
+| glibc | 2.36 |
+| Python | 3.12.11 |
+
+### 3.3 初期デプロイの推奨候補
+
+| 項目 | 推奨候補 |
+|---|---|
+| CPU | 2 vCPU |
+| メモリ | 2GiB以上 |
+| OS | Linux |
+| メモリアロケータ | glibc |
+| Uvicornワーカー数 | 1 |
+
+これらは現在のバックエンドの性能評価に基づく暫定的な構成である。
+
+2GiBのメモリ制限を実際に適用した環境での負荷試験は未実施であり、将来的な全機能の動作を保証するものではない。
+
+PLATEAUの前処理を実行する開発環境では、実行時に必要なデータ容量よりも多くのストレージを確保する必要がある。
+
+---
+
+## 4. 新規Codespacesの環境構築
+
+### 4.1 Codespacesの作成
+
+GitHub上のPhotoCycleリポジトリを開く。
+
+https://github.com/hayato472/PhotoCycle
+
+以下の手順でCodespacesを作成する。
+
+1. 開発対象のブランチを選択する。
+2. Codeメニューを開く。
+3. Codespacesタブを選択する。
+4. 新しいCodespaceを作成する。
+5. DevContainerの初期化が完了するまで待つ。
+
+通常はmainブランチを基準とする。
+
+未統合の機能を開発する場合は、必要な機能が含まれているブランチを選択する。
+
+### 4.2 DevContainer
+
+設定ファイル：
+
+```text
+.devcontainer/devcontainer.json
+```
+
+主な設定：
+
+| 項目 | 設定値 |
+|---|---|
+| コンテナ名 | PhotoCycle Development |
+| ベースイメージ | mcr.microsoft.com/devcontainers/python:1-3.12-bookworm |
+| Node.js | 24 |
+| バックエンドポート | 8000 |
+| フロントエンドポート | 5173 |
+| 初期化スクリプト | bash .devcontainer/setup.sh |
+
+VS CodeのPythonインタープリタには、以下の仮想環境が指定されている。
+
+```text
+${workspaceFolder}/backend/.venv/bin/python
+```
+
+### 4.3 自動セットアップ
+
+DevContainerの作成後、以下のスクリプトが実行される。
+
+```text
+.devcontainer/setup.sh
+```
+
+実行内容：
+
+1. Python 3.12の仮想環境を作成する。
+2. pipを更新する。
+3. backend/requirements.txtの依存関係をインストールする。
+4. backend/.envが存在しない場合に.env.exampleをコピーする。
+5. frontendでnpm ciを実行する。
+6. frontend/.envが存在しない場合に.env.exampleをコピーする。
+
+既存の.envファイルは上書きしない。
+
+### 4.4 初期化結果の確認
+
+リポジトリのルートディレクトリで実行する。
+
+```bash
+cd /workspaces/PhotoCycle
+```
+
+```bash
+backend/.venv/bin/python --version
+```
+
+```bash
+node --version
+```
+
+```bash
+npm --version
+```
+
+```bash
+backend/.venv/bin/python -m pip check
+```
+
+依存関係が正常な場合：
+
+```text
+No broken requirements found.
+```
+
+### 4.5 手動セットアップ
+
+自動セットアップが失敗した場合は、原因を確認したうえで以下を実行する。
+
+```bash
+cd /workspaces/PhotoCycle
+```
+
+```bash
+bash .devcontainer/setup.sh
+```
+
+この処理はPythonの依存関係のインストールおよびnpm ciを再実行する。
+
+既存の仮想環境に含まれる不要なパッケージを完全に削除する処理ではない。
+
+---
+
+## 5. Python仮想環境と依存関係
+
+### 5.1 仮想環境
+
+仮想環境の配置場所：
+
+```text
+backend/.venv/
+```
+
+有効化する場合：
+
+```bash
+cd /workspaces/PhotoCycle/backend
+```
+
+```bash
+source .venv/bin/activate
+```
+
+無効化する場合：
+
+```bash
+deactivate
+```
+
+### 5.2 仮想環境を直接使用する方法
+
+仮想環境を有効化せずにPythonを実行することもできる。
+
+backendディレクトリから実行する場合：
+
+```bash
+.venv/bin/python --version
+```
+
+リポジトリのルートディレクトリから実行する場合：
+
+```bash
+backend/.venv/bin/python --version
+```
+
+PhotoCycleの運用手順では、使用するPythonインタープリタを明確にするため、仮想環境内のPythonを直接指定する方法を主に使用する。
+
+### 5.3 依存関係の同期
+
+requirements.txtが更新された場合：
+
+```bash
+cd /workspaces/PhotoCycle/backend
+```
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+```bash
+.venv/bin/python -m pip check
+```
+
+### 5.4 ライブラリ追加時の注意
+
+新しいライブラリを導入する場合は、以下を確認する。
+
+- Python 3.12との互換性
+- 既存ライブラリとの依存関係
+- ライセンス
+- CI環境でのインストール可否
+- メモリおよび実行性能への影響
+
+依存関係の更新後は、自動テストを実行する。
+
+仮想環境そのものをGitHubへアップロードしない。
+
+---
+
+## 6. 環境変数の設定
+
+### 6.1 バックエンド
+
+設定例：
+
+```text
+backend/.env.example
+```
+
+現在の内容：
+
+```dotenv
+ODPT_API_KEY=
+MAPBOX_ACCESS_TOKEN=
+WEATHER_API_BASE_URL=https://api.open-meteo.com/v1
+DATA_DIR=../data
+```
+
+実際の設定は以下に記述する。
+
+```text
+backend/.env
+```
+
+| 環境変数 | 役割 |
+|---|---|
+| ODPT_API_KEY | 公共交通オープンデータAPIの認証情報 |
+| MAPBOX_ACCESS_TOKEN | バックエンドからMapbox APIを利用する際のトークン |
+| WEATHER_API_BASE_URL | 気象APIのベースURL |
+| DATA_DIR | データディレクトリの配置場所 |
+
+現在の建物遮蔽判定および天体計算では、ODPTやMapboxのAPIキーを必要としない。
+
+### 6.2 フロントエンド
+
+設定例：
+
+```text
+frontend/.env.example
+```
+
+現在の内容：
+
+```dotenv
+VITE_API_BASE_URL=/api
+VITE_MAPBOX_ACCESS_TOKEN=
+VITE_PLATEAU_TILESET_URL=
+```
+
+| 環境変数 | 役割 |
+|---|---|
+| VITE_API_BASE_URL | バックエンドAPIのベースパス |
+| VITE_MAPBOX_ACCESS_TOKEN | フロントエンドのMapbox用公開トークン |
+| VITE_PLATEAU_TILESET_URL | PLATEAUの3D Tiles参照先 |
+
+VITE_で始まる環境変数は、ブラウザ側のコードから参照可能になる。
+
+秘密情報やサーバー専用の認証情報を設定してはならない。
+
+### 6.3 設定管理
+
+バックエンドの設定管理ファイル：
+
+```text
+backend/src/config/settings.py
+```
+
+Pydantic Settingsを使用して環境変数を読み込む。
+
+設定値はget_settings()によって取得され、lru_cacheによりプロセス内で再利用される。
+
+.envの変更を確実に反映するため、設定変更後はAPIサーバーを再起動する。
+
+### 6.4 DATA_DIRの解決方法
+
+DATA_DIRが絶対パスの場合、そのパスを使用する。
+
+相対パスの場合、backendディレクトリを基準として解決する。
+
+デフォルトのDATA_DIR=../dataは、以下を参照する。
+
+```text
+PhotoCycle/data/
+```
+
+DATA_DIRを変更する場合、必要なデータファイルを変更後の配置先に用意する必要がある。
+
+前処理スクリプトは標準のリポジトリ内データ配置を使用するため、DATA_DIRを変更するだけで前処理の出力先も変更されるとは限らない。
+
+---
+
+## 7. データ管理
+
+### 7.1 ディレクトリ構成
+
+```text
+PhotoCycle/
+├── backend/
+├── frontend/
+├── preprocessing/
+├── docs/
+└── data/
+    ├── raw/
+    │   ├── plateau/
+    │   └── astronomy/
+    │       └── de440s.bsp
+    ├── processed/
+    │   └── buildings/
+    │       ├── yokohama_hybrid_mesh.npz
+    │       └── yokohama_hybrid_report.json
+    ├── metadata/
+    │   ├── plateau.json
+    │   └── astronomy.json
+    ├── visualization/
+    └── cache/
+```
+
+### 7.2 各ディレクトリの役割
+
+| ディレクトリ | 役割 |
+|---|---|
+| data/raw | ダウンロードした元データ |
+| data/processed | アルゴリズムが利用する加工済みデータ |
+| data/metadata | データの出典・仕様・整合性情報 |
+| data/visualization | 可視化によって生成された画像やHTML |
+| data/cache | ベンチマーク結果や一時的なキャッシュ |
+
+### 7.3 Git管理方針
+
+以下のディレクトリはGit管理対象外である。
+
+```text
+data/raw/
+data/processed/
+data/visualization/
+data/cache/
+```
+
+前処理コード、設定、メタデータおよびドキュメントはGitで管理する。
+
+新しいCodespacesを作成した場合、大容量データは自動的には取得されない。
+
+### 7.4 データの保存容量
+
+PLATEAUの元ZIPファイルは約2.78GBである。
+
+さらに、抽出されたCityGML、中間生成ファイル、加工済みモデルなどの保存領域が必要となる。
+
+ディスク容量の確認：
+
+```bash
+df -h /workspaces
+```
+
+データディレクトリの使用量：
+
+```bash
+du -sh data/raw data/processed data/cache
+```
+
+前処理の実行前に十分な空き容量を確認する。
+
+---
+
+## 8. PLATEAUデータの取得と生成
+
+### 8.1 使用データ
+
+| 項目 | 内容 |
+|---|---|
+| 提供元 | 国土交通省 Project PLATEAU |
+| 対象地域 | 横浜市みなとみらい周辺 |
+| データ年度 | 2024年度 |
+| 形式 | CityGML |
+| 使用LOD | LOD1・LOD2 |
+| 取得メッシュ数 | 19 |
+| 建物数 | 32,700 |
+| 三角形数 | 960,952 |
+
+詳細はplateau_preprocessing.mdを参照する。
+
+### 8.2 元データのダウンロード
+
+リポジトリのルートディレクトリで実行する。
+
+```bash
+cd /workspaces/PhotoCycle
+```
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/download.py
+```
+
+正常なZIPファイルが既に存在する場合は、ダウンロードを省略する。
+
+### 8.3 整合性検証
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/verify_archive.py
+```
+
+期待するファイルサイズ：
+
+```text
+2777093929 bytes
+```
+
+期待するMD5：
+
+```text
+2c99b5e91db110c36a65160a9b12735a
+```
+
+### 8.4 建物データの抽出
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/extract.py
+```
+
+### 8.5 全メッシュの前処理
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/build_all.py --all
+```
+
+処理内容：
+
+- CityGML解析
+- LOD1およびLOD2の形状取得
+- 建物形状の検証
+- 座標変換
+- 三角形分割
+- 建物単位のLOD統合
+
+### 8.6 整合性検証
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/validate_all_meshes.py
+```
+
+### 8.7 広域モデルの生成
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/merge_all_meshes.py
+```
+
+必要な生成ファイル：
+
+```text
+data/processed/buildings/yokohama_hybrid_mesh.npz
+data/processed/buildings/yokohama_hybrid_report.json
+```
+
+NPZファイルのサイズは現在の生成結果で約13.63MiBである。
+
+### 8.8 レイキャスティングの検証
+
+```bash
+backend/.venv/bin/python -u preprocessing/plateau/test_region_raycast.py
+```
+
+建物モデルの整合性およびレイキャスティングの動作を確認する。
+
+### 8.9 注意事項
+
+対象メッシュ20件のうち、53391552は取得対象データに含まれていない。
+
+欠落理由は未確認である。
+
+現在のモデルは対象地域内の建物を表現したものであり、横浜市全域の建物モデルではない。
+
+---
+
+## 9. NASA JPL天体暦の取得と検証
+
+### 9.1 使用データ
+
+| 項目 | 内容 |
+|---|---|
+| 提供元 | NASA JPL / NAIF |
+| データセット | DE440s |
+| ファイル名 | de440s.bsp |
+| 形式 | SPICE SPK |
+| サイズ | 32,726,016 bytes |
+| 使用天体 | 太陽・地球・月 |
+
+### 9.2 ダウンロード
+
+リポジトリのルートディレクトリで実行する。
+
+```bash
+backend/.venv/bin/python preprocessing/astronomy/download.py
+```
+
+### 9.3 整合性検証
+
+```bash
+backend/.venv/bin/python preprocessing/astronomy/verify_ephemeris.py
+```
+
+期待するMD5：
+
+```text
+3917ee56769db332790c751e2168843d
+```
+
+期待するSHA-256：
+
+```text
+c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2
+```
+
+MD5は提供元のチェックサムと照合した値であり、SHA-256は検証済みファイルから算出した値である。
+
+### 9.4 必要ファイル
+
+```text
+data/raw/astronomy/de440s.bsp
+data/metadata/astronomy.json
+```
+
+### 9.5 動作診断
+
+```bash
+backend/.venv/bin/python preprocessing/astronomy/inspect_sun.py
+```
+
+```bash
+backend/.venv/bin/python preprocessing/astronomy/inspect_moon.py
+```
+
+```bash
+backend/.venv/bin/python preprocessing/astronomy/inspect_events.py
+```
+
+天体暦の収録期間の両端には1日ずつの安全マージンを設けている。
+
+詳細はastronomy_engine.mdを参照する。
+
+---
+
+## 10. バックエンドの起動と停止
+
+### 10.1 開発時の起動
+
+backendディレクトリに移動する。
+
+```bash
+cd /workspaces/PhotoCycle/backend
+```
+
+自動リロードを有効にする場合：
+
+```bash
+.venv/bin/python -m uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+ソースコードが変更された場合、アプリケーションプロセスが再起動される。
+
+建物モデルおよび天体暦の初期化も再実行される。
+
+### 10.2 通常起動
+
+性能評価や安定動作の確認では、自動リロードを無効にする。
+
+```bash
+.venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+### 10.3 メモリ最適化設定による起動
+
+Linux/glibc環境では、以下の起動方法を初期運用候補とする。
+
+```bash
+MALLOC_ARENA_MAX=2 .venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+MALLOC_ARENA_MAXはPythonアプリケーションの起動前に設定する。
+
+この環境変数はglibcのメモリアリーナ数の上限を制御するものであり、プロセス全体のメモリ使用量に上限を設定するものではない。
+
+### 10.4 ベンチマーク時の起動
+
+アクセスログの出力による影響を抑える場合：
+
+```bash
+MALLOC_ARENA_MAX=2 .venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log
+```
+
+通常の開発および運用では、障害調査に必要なログを確保する。
+
+### 10.5 起動時の処理
+
+FastAPIのlifespanによって以下の初期化処理を実行する。
+
+1. アプリケーション設定の取得
+2. 建物モデルの読み込み
+3. 建物モデルの整合性検証
+4. レイキャスティングエンジンの初期化
+5. レイキャスティングのウォームアップ
+6. 天体暦の読み込み
+7. 天体暦の整合性検証
+8. AstronomyServiceの初期化
+
+必要なデータファイルが存在しない場合は、対応するServiceを利用不可の状態とし、他の利用可能な機能の起動を継続する。
+
+データの破損など、単純なファイル欠落以外の初期化エラーでは、起動に失敗する場合がある。
+
+### 10.6 停止方法
+
+サーバーを起動したターミナルでCtrl+Cを押す。
+
+正常終了時にはlifespanの終了処理が実行され、天体暦Repositoryなどのリソースが解放される。
+
+### 10.7 起動中のプロセス確認
+
+別のターミナルで実行する。
+
+```bash
+pgrep -af uvicorn
+```
+
+ポート8000の使用状況：
+
+```bash
+ss -ltnp | grep ':8000'
+```
+
+同じポートで複数のAPIサーバーを起動しない。
+
+---
+
+## 11. APIの動作確認
+
+### 11.1 Health API
+
+```bash
+curl -sS http://127.0.0.1:8000/api/health
+```
+
+期待するレスポンス：
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Health APIの成功は、HTTPサーバーが応答可能であることを示す。
+
+すべてのServiceが利用可能であることを保証するものではない。
+
+### 11.2 建物遮蔽判定の状態確認
+
+```bash
+curl -sS http://127.0.0.1:8000/api/visibility/status
+```
+
+レスポンスのreadyがtrueであることを確認する。
+
+### 11.3 天体計算の状態確認
+
+```bash
+curl -sS http://127.0.0.1:8000/api/astronomy/status
+```
+
+レスポンスのreadyがtrueであることを確認する。
+
+### 11.4 太陽位置計算
+
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/astronomy/position -H 'Content-Type: application/json' -d '{"body":"sun","observer":{"latitude":35.4549,"longitude":139.6314,"ellipsoid_height_m":10},"datetime_value":"2027-01-01T12:00:00+09:00"}'
+```
+
+期待する主要な計算結果：
+
+| 項目 | 期待値 |
+|---|---:|
+| 方位角 | 約184.115221度 |
+| 高度角 | 約31.404772度 |
+| 視直径 | 約0.541946度 |
+
+浮動小数点演算やライブラリのバージョンによって微小な差が生じる可能性がある。
+
+### 11.5 建物遮蔽判定
+
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/visibility/check -H 'Content-Type: application/json' -d '{"latitude":35.4549,"longitude":139.6314,"elevation":10,"azimuth":90,"altitude":0}'
+```
+
+現在の建物モデルでは、建物による遮蔽が検出されることを確認している。
+
+### 11.6 Swagger UI
+
+FastAPIの自動生成APIドキュメント：
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+OpenAPI仕様：
+
+```text
+http://127.0.0.1:8000/openapi.json
+```
+
+Codespaces外部のブラウザからアクセスする場合は、Portsタブに表示されるポート8000の転送URLを使用する。
+
+### 11.7 主なHTTPステータス
+
+| ステータス | 意味 |
+|---|---|
+| 200 | 正常処理 |
+| 404 | 指定されたエンドポイントが存在しない |
+| 422 | 入力値の検証に失敗した |
+| 503 | 必要なServiceが利用できない |
+| 500 | 予期しないサーバー内部エラー |
+
+ステータスAPIでは、Serviceが利用不可の場合でもHTTP 200でready=falseを返す設計となっている。
+
+---
+
+## 12. フロントエンドとの接続
+
+### 12.1 起動方法
+
+バックエンドとは別のターミナルを使用する。
+
+```bash
+cd /workspaces/PhotoCycle/frontend
+```
+
+```bash
+npm run dev
+```
+
+開発時のフロントエンドポートは5173である。
+
+### 12.2 API接続
+
+開発時はViteのプロキシ設定を利用し、フロントエンドから/api以下のリクエストをバックエンドへ転送する構成を基本とする。
+
+想定する接続：
+
+```text
+Browser
+    |
+    v
+Vite :5173
+    |
+    | /api/*
+    v
+FastAPI :8000
+```
+
+フロントエンドの環境変数：
+
+```dotenv
+VITE_API_BASE_URL=/api
+```
+
+Viteのプロキシ設定はfrontend/vite.config.tsを確認する。
+
+### 12.3 フロントエンドの依存関係
+
+package-lock.jsonが更新された場合：
+
+```bash
+npm ci
+```
+
+ビルド確認：
+
+```bash
+npm run build
+```
+
+### 12.4 Codespacesのポート転送
+
+Portsタブで以下のポートを確認する。
+
+| ポート | 用途 |
+|---|---|
+| 8000 | PhotoCycle Backend |
+| 5173 | PhotoCycle Frontend |
+
+開発時は必要のないポートをPublicに設定しない。
+
+本番環境ではViteの開発サーバーをそのまま使用せず、ビルド済みのフロントエンドを適切な配信環境から提供する。
+
+---
+
+## 13. メモリ管理と最適化
+
+### 13.1 現在のメモリ構成
+
+バックエンドでは、以下のデータおよび実行環境がメモリを使用する。
+
+- Pythonインタープリタ
+- FastAPIおよびUvicorn
+- PLATEAU建物メッシュ
+- レイキャスティング用の空間加速構造
+- Skyfieldおよび天体暦
+- NumPyなどの数値計算ライブラリ
+- リクエスト処理中の中間配列
+- スレッドプール
+- JSONレスポンス
+
+データファイルのサイズと、読み込み後のメモリ使用量は一致しない。
+
+### 13.2 起動時のメモリ使用量
+
+建物遮蔽判定および天体計算の両エンジンを初期化した状態の計測例：
+
+| 指標 | 使用量 |
+|---|---:|
+| RSS | 339.63MiB |
+| PSS | 330.93MiB |
+| USS | 326.34MiB |
+| HWM | 366.63MiB |
+
+### 13.3 撮影時間帯の分割探索
+
+撮影時間帯探索は最大24時間単位に分割する。
+
+30日間の探索における単独プロセスの最大RSS：
+
+| 条件 | 最大RSS |
+|---|---:|
+| 分割探索導入前 | 999.72MiB |
+| 分割探索導入後 | 100.05MiB |
+
+削減率は約89.99%である。
+
+長期間探索では処理時間が増加するが、メモリ使用量の抑制を優先して採用する。
+
+### 13.4 メモリアロケータ設定
+
+新規起動したAPIサーバーに対して同一の負荷試験を実施した結果：
+
+| 指標 | Default | Arena 2 |
+|---|---:|---:|
+| 同時実行数8の最大RSS | 801.43MiB | 666.14MiB |
+| 負荷試験終了時RSS | 794.98MiB | 557.58MiB |
+| 負荷試験終了時USS | 780.90MiB | 543.50MiB |
+| ウォームアップ後USS増加量 | 300.01MiB | 43.73MiB |
+
+Arena 2設定では、負荷試験終了時のRSSが約29.86%減少した。
+
+ただし、同時実行数1の条件では最大RSSがわずかに増加している。
+
+### 13.5 運用方針
+
+Linux/glibc環境ではMALLOC_ARENA_MAX=2を初期設定候補とする。
+
+この設定はアプリケーションコードに固定されていない。
+
+現在のDevContainerおよびセットアップスクリプトにも自動適用されていないため、必要に応じて起動コマンドまたはデプロイ環境で設定する。
+
+### 13.6 メモリリークに関する注意
+
+反復負荷試験では、2回目のメモリ増加量が初回より大幅に減少した。
+
+メモリの再利用が行われている可能性を支持する結果であるが、長期間にわたるメモリリークの不存在を証明したものではない。
+
+詳細な評価結果はastronomy_benchmark.mdを参照する。
+
+---
+
+## 14. 並行処理とワーカー設定
+
+### 14.1 Uvicornワーカー
+
+初期運用ではUvicornワーカー数を1とする。
+
+複数ワーカーを使用すると、各プロセスで建物モデルや天体暦の初期化が行われる。
+
+共有可能なファイルページなどを除き、メモリ使用量が増加する可能性がある。
+
+### 14.2 スレッドとプロセス
+
+Uvicornワーカー数1は、すべてのリクエストを逐次処理することを意味しない。
+
+FastAPIの同期エンドポイントはスレッドプールを利用するため、単一ワーカープロセス内でも複数リクエストが並行して処理される。
+
+### 14.3 天体計算エンジン
+
+天体計算エンジンでは、読み込み済みの天体暦Repositoryを複数の処理で共有する。
+
+現在の検証範囲では、並行処理による計算結果の不一致は確認されていない。
+
+そのため、天体計算全体を直列化する独自の排他ロックは導入していない。
+
+### 14.4 建物遮蔽判定エンジン
+
+レイキャスティングエンジンでは、共有する交差判定処理に対する排他制御を実装している。
+
+この排他制御は現時点では維持する。
+
+### 14.5 同時実行数
+
+負荷試験では、同時実行数を4から8へ増加させても、重い混合ワークロードのスループットは大きく改善しなかった。
+
+一方で、メモリ使用量は増加した。
+
+このため、重い計算処理の同時実行数4程度を初期検討値とする。
+
+ただし、現時点ではアプリケーション内にこの同時実行制限を実装していない。
+
+### 14.6 計算量の制限
+
+| 項目 | 現在の上限 |
+|---|---:|
+| 天体位置APIの一括計算 | 1,000時刻 |
+| AstronomyServiceの位置一括計算 | 10,000時刻 |
+| 天体イベント探索 | 31日間 |
+| 撮影時間帯探索 | 31日間 |
+| 撮影時間帯の分割単位 | 24時間 |
+| 建物遮蔽判定APIの一括計算 | 1,000件 |
+
+APIの入力制限は、内部Serviceの処理上限と必ずしも一致しない。
+
+### 14.7 今後の検討
+
+複数利用者によるアクセスを想定した段階で、以下を検討する。
+
+- 重い計算処理の同時実行制限
+- リクエストキュー
+- レートリミット
+- タイムアウト
+- 計算結果のキャッシュ
+- 重い処理のバックグラウンドジョブ化
+
+---
+
+## 15. ログおよびリソース監視
+
+### 15.1 APIサーバーの確認
+
+```bash
+pgrep -af uvicorn
+```
+
+### 15.2 システム全体のメモリ
+
+```bash
+free -h
+```
+
+### 15.3 CPU情報
+
+```bash
+lscpu
+```
+
+### 15.4 ディスク容量
+
+```bash
+df -h /workspaces
+```
+
+### 15.5 プロセス単位のメモリ
+
+まず、pgrepなどで対象となるUvicornプロセスのPIDを確認する。
+
+対象PIDを入力して監視する場合：
+
+```bash
+read -rp "Uvicorn PID: " SERVER_PID
+```
+
+```bash
+ps -p "$SERVER_PID" -o pid,ppid,%cpu,%mem,rss,vsz,etime,args
+```
+
+```bash
+grep -E '^(VmRSS|VmHWM|VmSize|VmSwap|Threads):' "/proc/$SERVER_PID/status"
+```
+
+```bash
+cat "/proc/$SERVER_PID/smaps_rollup"
+```
+
+PIDはサーバーを再起動するたびに変化する。
+
+### 15.6 主な監視指標
+
+| 指標 | 意味 |
+|---|---|
+| RSS | 物理メモリ上に存在するページの総量 |
+| PSS | 共有ページを按分したメモリ量 |
+| USS | プロセス専有のメモリ量 |
+| HWM | カーネルが記録する最大RSS |
+| VmSwap | スワップされたメモリ量 |
+| Threads | スレッド数 |
+
+### 15.7 コンテナのメモリ制限
+
+cgroup v2環境の場合：
+
+```bash
+cat /sys/fs/cgroup/memory.max
+```
+
+```bash
+cat /sys/fs/cgroup/memory.current
+```
+
+memory.maxがmaxの場合、当該cgroupに明示的なメモリ上限が設定されていないことを示す。
+
+親cgroupやホスト環境による制約が存在しないことを保証するものではない。
+
+memory.currentはUvicorn単体ではなく、対象cgroup全体のメモリ使用量を示す。
+
+### 15.8 ログ管理
+
+開発時はUvicornの起動ログ、アクセスログおよびエラーログをターミナルから確認する。
+
+本番環境では以下の情報を記録できる構成を検討する。
+
+- リクエストID
+- エンドポイント
+- HTTPステータス
+- 処理時間
+- 例外情報
+- Serviceの初期化状態
+
+APIキー、認証情報、利用者の正確な位置情報などを不要にログへ記録しない。
+
+---
+
+## 16. 自動テストとCI
+
+### 16.1 全テストの実行
+
+```bash
+cd /workspaces/PhotoCycle/backend
+```
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+PLATEAU建物モデルおよび天体暦を準備した環境で実行する。
+
+2026年12月25日の最終回帰テスト結果：
+
+```text
+406 passed, 1 warning in 55.91s
+```
+
+### 16.2 データ不要のテスト
+
+```bash
+.venv/bin/python -m pytest -q -m "not integration"
+```
+
+最終確認結果：
+
+```text
+271 passed, 135 deselected, 1 warning in 2.91s
+```
+
+大容量データを必要とする統合テストを除外する。
+
+### 16.3 統合テスト
+
+```bash
+.venv/bin/python -m pytest -q -m integration
+```
+
+実際の建物モデルおよび天体暦を利用するテストを対象とする。
+
+必要なデータが存在しない場合は、データを準備してから実行する。
+
+### 16.4 依存関係の確認
+
+```bash
+.venv/bin/python -m pip check
+```
+
+### 16.5 GitHub Actions
+
+設定ファイル：
+
+```text
+.github/workflows/backend-ci.yml
+```
+
+現在の設定：
+
+| 項目 | 内容 |
+|---|---|
+| Workflow名 | Backend CI |
+| 実行契機 | Push / Pull Request |
+| Runner | ubuntu-24.04 |
+| Python | 3.12 |
+| タイムアウト | 15分 |
+| pipキャッシュ | 有効 |
+| 依存関係の検証 | pip check |
+| 統合テストの除外 | 有効 |
+| リポジトリ権限 | contents: read |
+
+CIでは以下を実行する。
+
+```bash
+python -m pytest -m "not integration" -v
+```
+
+CIが成功しても、実データを使用する統合テストが成功したことを意味しない。
+
+### 16.6 残存警告
+
+Starlette TestClientにおけるHTTPXの使用に関する非推奨警告が1件残存している。
+
+現在のテストはすべて成功している。
+
+ライブラリの更新時には互換性を確認し、警告への対応を検討する。
+
+---
+
+## 17. 障害発生時の対処方法
+
+### 17.1 Pythonが実行できない
+
+確認：
+
+```bash
+ls -l backend/.venv/bin/python
+```
+
+仮想環境が存在しない場合は、リポジトリのルートからセットアップを実行する。
+
+```bash
+bash .devcontainer/setup.sh
+```
+
+### 17.2 ModuleNotFoundError
+
+正しいPythonインタープリタを使用しているか確認する。
+
+```bash
+backend/.venv/bin/python --version
+```
+
+依存関係を再同期する。
+
+```bash
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+```bash
+backend/.venv/bin/python -m pip check
+```
+
+### 17.3 ポート8000が使用中
+
+以下を実行する。
+
+```bash
+pgrep -af uvicorn
+```
+
+```bash
+ss -ltnp | grep ':8000'
+```
+
+既に起動しているAPIサーバーが存在する場合は、対象のターミナルでCtrl+Cを押して停止する。
+
+他の開発者やシステムが使用しているプロセスを確認せずに終了しない。
+
+### 17.4 Health APIに接続できない
+
+確認項目：
+
+- Uvicornが起動しているか
+- 起動時に例外が発生していないか
+- ポート番号が正しいか
+- ホストが0.0.0.0に設定されているか
+- Codespacesのポート転送が有効か
+
+### 17.5 Visibility Serviceが利用できない
+
+以下のファイルを確認する。
+
+```bash
+ls -lh data/processed/buildings/yokohama_hybrid_mesh.npz
+```
+
+```bash
+ls -lh data/processed/buildings/yokohama_hybrid_report.json
+```
+
+ファイルが存在しない場合は、第8章のPLATEAU前処理を実行する。
+
+存在する場合は、起動ログ、DATA_DIRおよびモデルの整合性を確認する。
+
+### 17.6 Astronomy Serviceが利用できない
+
+以下を確認する。
+
+```bash
+ls -lh data/raw/astronomy/de440s.bsp
+```
+
+```bash
+ls -lh data/metadata/astronomy.json
+```
+
+整合性を再確認する。
+
+```bash
+backend/.venv/bin/python preprocessing/astronomy/verify_ephemeris.py
+```
+
+### 17.7 HTTP 422が返る
+
+入力値の検証に失敗している可能性がある。
+
+確認項目：
+
+- 必須フィールドの不足
+- 緯度・経度の範囲
+- 日時のタイムゾーン
+- 天体暦の安全な計算期間
+- 一括計算件数の上限
+- 探索期間の上限
+- 不正な数値
+- 未定義のフィールド
+
+レスポンスのdetailを確認する。
+
+### 17.8 HTTP 503が返る
+
+必要なServiceが初期化されていない可能性がある。
+
+対応するステータスAPIおよび起動ログを確認する。
+
+### 17.9 メモリ使用量が大きい
+
+以下を確認する。
+
+- Uvicornワーカー数
+- 同時リクエスト数
+- 長期間の撮影時間帯探索
+- 一括計算件数
+- 他の開発プロセスのメモリ使用量
+- glibcのメモリアリーナ設定
+
+RSSが処理終了後に低下しないことだけを根拠に、メモリリークと判断しない。
+
+反復負荷における増加傾向、USS、匿名メモリなども確認する。
+
+### 17.10 プロセスが突然終了する
+
+コンテナのメモリ不足やOOMによる終了の可能性がある。
+
+cgroup v2環境では、利用可能であれば以下を確認する。
+
+```bash
+cat /sys/fs/cgroup/memory.events
+```
+
+oomやoom_killのカウンタを確認する。
+
+これらのカウンタは対象cgroup全体の情報であるため、個別プロセスの終了原因はログなどと合わせて判断する。
+
+### 17.11 フロントエンドからAPIへ接続できない
+
+以下を確認する。
+
+- バックエンドの起動状態
+- フロントエンドの起動状態
+- VITE_API_BASE_URL
+- Viteのプロキシ設定
+- ブラウザの開発者ツールに表示される通信エラー
+
+.envの変更後はフロントエンドを再起動する。
+
+---
+
+## 18. デプロイ時の推奨構成
+
+### 18.1 初期構成
+
+```text
+Frontend Hosting
+        |
+        | HTTPS
+        v
+Reverse Proxy / Managed Ingress
+        |
+        v
+FastAPI / Uvicorn
+        |
+        +-- Visibility Engine
+        |
+        +-- Astronomy Engine
+        |
+        +-- Runtime Data
+```
+
+### 18.2 推奨候補
+
+| 項目 | 初期設定候補 |
+|---|---|
+| CPU | 2 vCPU |
+| メモリ | 2GiB以上 |
+| Uvicornワーカー | 1 |
+| 自動リロード | 無効 |
+| MALLOC_ARENA_MAX | 2 |
+| 通信 | HTTPS |
+| データ配置 | 永続ストレージまたはビルド時配置 |
+
+MALLOC_ARENA_MAXはLinux/glibc環境を前提とする。
+
+### 18.3 本番用データ
+
+現在の両エンジンを動作させるために必要な主要ファイル：
+
+```text
+data/processed/buildings/yokohama_hybrid_mesh.npz
+data/processed/buildings/yokohama_hybrid_report.json
+data/raw/astronomy/de440s.bsp
+data/metadata/astronomy.json
+```
+
+これらは現在の両エンジンの実行時データである。
+
+今後の機能追加によって必要ファイルは増加する。
+
+本番環境で毎回PLATEAUの大容量ZIPをダウンロードし、全前処理を実行する構成は避ける。
+
+事前生成したデータを適切な方法で配置する構成を検討する。
+
+### 18.4 起動コマンド例
+
+backendディレクトリを作業ディレクトリとする場合：
+
+```bash
+MALLOC_ARENA_MAX=2 .venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+デプロイ先がポート番号を環境変数で指定する場合は、そのサービスの仕様に合わせる。
+
+### 18.5 ヘルスチェックとReadiness
+
+現在のHealth API：
+
+```text
+GET /api/health
+```
+
+Serviceの状態確認：
+
+```text
+GET /api/visibility/status
+GET /api/astronomy/status
+```
+
+Health APIだけでは必要なデータの読み込みが完了していることを保証できない。
+
+本番運用では、必要なServiceがすべて利用可能かを判定する統合Readiness APIの導入を検討する。
+
+### 18.6 本番環境での追加検証
+
+- コンテナメモリ制限下での起動
+- 長時間の連続負荷
+- 複数利用者の同時アクセス
+- レートリミット
+- リクエストタイムアウト
+- 異常終了後の復旧
+- HTTPS経由の応答時間
+- 外部APIの障害時動作
+- ログおよび監視機能
+- データ更新手順
+
+現時点ではデプロイ先を確定していない。
+
+---
+
+## 19. セキュリティと共同開発
+
+### 19.1 APIキー管理
+
+以下のファイルをGitHubへアップロードしない。
+
+```text
+backend/.env
+frontend/.env
+```
+
+設定例のみをGitで管理する。
+
+```text
+backend/.env.example
+frontend/.env.example
+```
+
+.env.exampleには実際の認証情報を記述しない。
+
+### 19.2 Git除外設定の確認
+
+```bash
+git check-ignore -v backend/.env frontend/.env backend/.venv frontend/node_modules
+```
+
+データファイルの除外確認：
+
+```bash
+git check-ignore -v data/raw/astronomy/de440s.bsp data/processed/buildings/yokohama_hybrid_mesh.npz
+```
+
+.gitignoreは既にGitで追跡されているファイルを自動的に追跡対象から除外するものではない。
+
+誤って追跡された秘密情報は、現在のファイルから削除するだけでなく、認証情報の失効・再発行などの対応が必要となる。
+
+### 19.3 Git管理対象外
+
+現在の主な除外対象：
+
+- Python仮想環境
+- Pythonキャッシュ
+- node_modules
+- フロントエンドのビルド成果物
+- 環境変数ファイル
+- 元データ
+- 加工済みデータ
+- 可視化データ
+- キャッシュ
+- ログ
+
+### 19.4 ブランチ管理
+
+mainブランチを安定した開発基盤として使用する。
+
+機能開発はfeatureブランチで実施する。
+
+例：
+
+```text
+feature/plateau-data
+feature/visibility-engine
+feature/astronomy
+feature/visibility-integration
+```
+
+### 19.5 コミット前の確認
+
+```bash
+git status --short
+```
+
+```bash
+git diff --check
+```
+
+```bash
+git diff --stat
+```
+
+意図しないファイルや秘密情報が含まれていないことを確認する。
+
+### 19.6 Pull Request
+
+機能開発が完了した場合はPull Requestを作成する。
+
+Pull Requestには以下を記載する。
+
+- 実装した機能
+- 変更したファイル
+- 設計上の判断
+- テスト結果
+- 性能評価結果
+- 既知の制約
+- 共同開発者が追加で実施する作業
+
+CIの結果とレビュー内容を確認してからmainへ統合する。
+
+### 19.7 ベンチマーク結果の保存
+
+ベンチマークのJSONファイルはdata/cache/astronomy/に保存される。
+
+このディレクトリはGit管理対象外である。
+
+Codespacesの削除によって計測結果が失われる可能性があるため、必要な結果は別途バックアップする。
+
+主要な評価結果はastronomy_benchmark.mdに記録する。
+
+### 19.8 公開時のセキュリティ
+
+現時点では利用者認証や本番用レートリミットを実装していない。
+
+公開前に以下を検討する。
+
+- APIの入力制限
+- リクエストサイズ制限
+- レートリミット
+- 重い計算処理の同時実行制限
+- HTTPS
+- CORS
+- APIキーの権限制限
+- 依存ライブラリの脆弱性管理
+- 利用者の位置情報の取り扱い
+
+---
+
+## 20. 運用上の残存課題
+
+### 20.1 性能
+
+主要なAPI性能目標は12件すべて達成した。
+
+追加性能目標を含めると14件中13件を達成している。
+
+30日間の撮影時間帯探索では、p95が4,099.86msとなり、追加目標の4,000msを超過した。
+
+現段階では、長期間探索の速度よりメモリ使用量の抑制を優先する。
+
+### 20.2 メモリ
+
+MALLOC_ARENA_MAX=2によるメモリ使用量の改善を確認した。
+
+ただし、比較回数は限定的であり、本番環境での再評価が必要である。
+
+長時間負荷におけるメモリリークの不存在は確認していない。
+
+### 20.3 実装
+
+- 天体計算と建物遮蔽判定の統合
+- DEMによる地形遮蔽判定
+- 高さ基準の統一
+- 建物モデルの対象範囲外における遮蔽評価
+- 撮影地点候補の探索
+- 撮影構図の評価
+- 気象情報の統合
+- シェアサイクル情報の統合
+- 撮影ルートの最適化
+
+### 20.4 運用
+
+- 統合Readiness APIの実装
+- 重い処理の同時実行制限
+- 計算結果のキャッシュ
+- 長時間負荷試験
+- 本番環境のメモリ制限下での検証
+- 外部APIの障害対応
+- データ更新およびバックアップ手順
+- 本番環境のログ・監視機能
+
+### 20.5 既知の技術的課題
+
+- Starlette TestClientの非推奨警告
+- 天体暦の安全な計算期間のステータスAPIへの明示
+- 極端な日付入力に対するオーバーフロー対策
+- 高緯度地域における短時間の状態遷移の追加検証
+
+### 20.6 現段階の評価
+
+現在のバックエンドでは、建物遮蔽判定および天体計算の主要な計算基盤について、実装、自動テストおよび性能評価を実施している。
+
+次の開発工程では、両エンジンを統合し、指定地点・指定日時における天体の建物遮蔽判定を一連の処理として実現する。
+
+本ドキュメントは現在の実装に対応する開発・運用手順書であり、PhotoCycle全体の本番運用が完成していることを示すものではない。
+
+---
+
+Document: PhotoCycle Backend Runtime and Operations Guide
+Last Updated: 2026-12-25
+Status: Development runtime documented; production validation pending

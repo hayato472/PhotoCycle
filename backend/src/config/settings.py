@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT_DIR / "data"
 
     @property
+    def astronomy_data_dir(self) -> Path:
+        return self.resolved_data_dir / "raw" / "astronomy"
+
+    @property
+    def ephemeris_path(self) -> Path:
+        return self.astronomy_data_dir / "de440s.bsp"
+
+    @property
+    def astronomy_metadata_path(self) -> Path:
+        return self.resolved_data_dir / "metadata" / "astronomy.json"
+    @property
     def resolved_data_dir(self) -> Path:
 
         if self.data_dir.is_absolute():
