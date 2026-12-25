@@ -1,0 +1,754 @@
+
+/* ========================================
+   ページ全体
+======================================== */
+
+.share-page {
+  min-height: 100dvh;
+  background: #10151D;
+  color: #F2F0ED;
+  font-family: inherit;
+  text-align: left;
+}
+
+.share-page * {
+  box-sizing: border-box;
+}
+
+.share-page button,
+.share-page input,
+.share-page select {
+  font-family: inherit;
+}
+
+.share-page h1,
+.share-page h2 {
+  color: #F2F0ED;
+  letter-spacing: normal;
+}
+
+/* ========================================
+   ヘッダー
+======================================== */
+
+.share-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+  min-height: 64px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  background: #10151D;
+  border-bottom: 1px solid #39414D;
+}
+
+.share-header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.share-back-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  color: #F2F0ED;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.share-reset-button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: transparent;
+  color: #B8BDC5;
+  border: 1px solid #39414D;
+  border-radius: 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ========================================
+   メインコンテンツ
+======================================== */
+
+.share-content {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 14px
+    calc(150px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ========================================
+   画像プレビュー
+======================================== */
+
+.share-preview-section {
+  margin-bottom: 16px;
+}
+
+.share-preview {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-radius: 16px;
+}
+
+.share-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.share-canvas.is-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.share-canvas.is-draggable:active {
+  cursor: grabbing;
+}
+
+/* 背景写真が選択されていない場合 */
+
+.share-photo-placeholder {
+  position: absolute;
+  top: 9%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 90%;
+  min-height: 76px;
+  padding: 14px 22px;
+  background: rgba(28, 35, 45, 0.94);
+  color: #B8BDC5;
+  border: 1px dashed #ACA3C4;
+  border-radius: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.share-photo-placeholder svg {
+  color: #ACA3C4;
+}
+
+.share-preview-note {
+  margin: 8px 2px 0;
+  color: #B8BDC5;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* ========================================
+   編集ツール
+======================================== */
+
+.share-tools-section {
+  margin-bottom: 14px;
+}
+
+.share-tools-section h2 {
+  margin: 0 0 12px;
+  color: #B8BDC5;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.share-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.share-tool-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 78px;
+  padding: 12px 4px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.share-tool-button svg {
+  color: #ACA3C4;
+  flex-shrink: 0;
+}
+
+.share-tool-button:hover {
+  background: #292837;
+}
+
+.share-tool-button.selected {
+  background: #292837;
+  border-color: #ACA3C4;
+}
+
+/* ========================================
+   背景透過PNG保存ボタン
+======================================== */
+
+.share-transparent-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 16px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-transparent-button svg {
+  flex-shrink: 0;
+  color: #ACA3C4;
+}
+
+.share-transparent-button:hover {
+  background: #292837;
+  border-color: #555164;
+}
+
+.share-chevron {
+  margin-left: auto;
+  color: #B8BDC5;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* ========================================
+   編集パネル
+======================================== */
+
+.share-editor-panel {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  width: 100%;
+  max-width: 480px;
+  max-height: 58dvh;
+  margin: 0 auto;
+  padding: 10px 18px
+    calc(18px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-bottom: none;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.3);
+  animation: share-panel-slide-up 0.2s ease-out;
+}
+
+@keyframes share-panel-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+.share-panel-handle {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 8px;
+  background: #68707D;
+  border-radius: 10px;
+}
+
+.share-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.share-panel-header h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.share-panel-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  color: #B8BDC5;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.share-panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.share-panel-note {
+  margin: 0;
+  color: #B8BDC5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* 編集パネル表示中のスクロール余白 */
+
+.share-page:has(.share-editor-panel)
+.share-content {
+  padding-bottom: calc(
+    58dvh + 20px + env(safe-area-inset-bottom, 0px)
+  );
+}
+
+/* ========================================
+   編集対象の選択
+======================================== */
+
+.share-field-label {
+  color: #B8BDC5;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.share-select {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px;
+  background: #10151D;
+  color: #F2F0ED;
+  border: 1px solid #39414D;
+  border-radius: 10px;
+  font-size: 15px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+/* ========================================
+   拡大・縮小スライダー
+======================================== */
+
+.share-slider-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.share-slider-group label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #F2F0ED;
+  font-size: 14px;
+}
+
+.share-slider-group label strong {
+  color: #ACA3C4;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.share-slider-group input[type="range"] {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: #ACA3C4;
+  cursor: pointer;
+}
+
+/* ========================================
+   表示・非表示の切り替え
+======================================== */
+
+.share-visibility-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px;
+  background: #10151D;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+}
+
+.share-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-bottom: 1px solid #39414D;
+  color: #F2F0ED;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.share-toggle-row:last-child {
+  border-bottom: none;
+}
+
+/* 共通トグルスイッチ */
+
+.share-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  background: #555D69;
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.share-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: #F2F0ED;
+  border-radius: 50%;
+  content: "";
+  transition: transform 0.15s;
+}
+
+.share-switch:checked {
+  background: #ACA3C4;
+}
+
+.share-switch:checked::after {
+  transform: translateX(18px);
+}
+
+/* ========================================
+   カラーパレット
+======================================== */
+
+.share-color-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 2px;
+}
+
+.share-color-button {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #68707D;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.share-color-button.selected {
+  outline: 2px solid #F2F0ED;
+  outline-offset: 4px;
+}
+
+.share-custom-color {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 10px 14px;
+  background: #10151D;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  color: #F2F0ED;
+  font-size: 14px;
+}
+
+.share-custom-color input[type="color"] {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+/* ========================================
+   画像比率の選択
+======================================== */
+
+.share-ratio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.share-ratio-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 130px;
+  padding: 14px 4px;
+  background: #10151D;
+  color: #F2F0ED;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.share-ratio-button.selected {
+  background: #292837;
+  border: 1px solid #ACA3C4;
+}
+
+.share-ratio-icon-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+}
+
+.share-ratio-icon {
+  display: block;
+  height: 46px;
+  max-width: 100%;
+  border: 2px solid #B8BDC5;
+  border-radius: 4px;
+}
+
+.share-ratio-button.selected
+.share-ratio-icon {
+  border-color: #ACA3C4;
+}
+
+.share-ratio-button strong {
+  font-size: 16px;
+}
+
+.share-ratio-button small {
+  color: #B8BDC5;
+  font-size: 11px;
+}
+
+/* ========================================
+   共通ボタン
+======================================== */
+
+.share-primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 12px;
+  background: #ACA3C4;
+  color: #10151D;
+  border: none;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.share-primary-button:hover {
+  background: #C5BDD8;
+}
+
+.share-primary-button svg {
+  flex-shrink: 0;
+}
+
+.share-secondary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px;
+  background: #10151D;
+  color: #F2F0ED;
+  border: 1px solid #555164;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-secondary-button svg {
+  color: #ACA3C4;
+}
+
+.share-text-button {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: transparent;
+  color: #B8BDC5;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.share-text-button:hover {
+  background: #292837;
+  color: #F2F0ED;
+}
+
+.share-page button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ========================================
+   下部固定フッター
+======================================== */
+
+.share-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 14px
+    calc(8px + env(safe-area-inset-bottom, 0px));
+  background: #10151D;
+  border-top: 1px solid #39414D;
+}
+
+/* ========================================
+   メッセージ・エラー
+======================================== */
+
+.share-message,
+.share-error {
+  margin: 14px 0 0;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.share-message {
+  background: #1E302C;
+  color: #83BBA3;
+  border: 1px solid #48685C;
+}
+
+.share-error {
+  background: #33242A;
+  color: #E6A1A1;
+  border: 1px solid #70454D;
+}
+
+/* ========================================
+   撮影記録が存在しない場合
+======================================== */
+
+.share-empty {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 48px 20px;
+  text-align: center;
+}
+
+.share-empty h1 {
+  margin: 0 0 16px;
+  font-size: 22px;
+}
+
+.share-empty p {
+  margin: 0 0 24px;
+  color: #B8BDC5;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+/* ========================================
+   アクセシビリティ
+======================================== */
+
+.share-page button:focus-visible,
+.share-page input:focus-visible,
+.share-page select:focus-visible {
+  outline: 2px solid #ACA3C4;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-editor-panel {
+    animation: none;
+  }
+
+  .share-page * {
+    transition: none;
+  }
+}

@@ -1,0 +1,446 @@
+
+/* ページ全体 */
+
+.replan-page {
+  min-height: 100dvh;
+  background: #10151D;
+  color: #F2F0ED;
+  font-family: inherit;
+  text-align: left;
+}
+
+.replan-page * {
+  box-sizing: border-box;
+}
+
+.replan-page h1,
+.replan-page h2,
+.replan-page h3 {
+  color: #F2F0ED;
+  letter-spacing: normal;
+}
+
+/* ヘッダー */
+
+.replan-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+  background: #10151D;
+  border-bottom: 1px solid #39414D;
+}
+
+.replan-header h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.replan-back-button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+/* メインコンテンツ */
+
+.replan-content {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 16px
+    calc(180px + env(safe-area-inset-bottom, 0px));
+}
+
+.replan-description {
+  margin: 0 0 20px;
+  color: #B8BDC5;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* 現在の撮影状況 */
+
+.replan-status-card {
+  padding: 16px;
+  margin-bottom: 20px;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-radius: 14px;
+}
+
+.replan-status-card h2,
+.replan-location-card h2,
+.replan-strategy-section h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.replan-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+
+.replan-progress-header strong {
+  color: #ACA3C4;
+}
+
+.replan-progress-track {
+  width: 100%;
+  height: 8px;
+  margin-bottom: 20px;
+  background: #39414D;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.replan-progress-fill {
+  height: 100%;
+  background: #ACA3C4;
+  border-radius: 10px;
+  transition: width 0.2s ease;
+}
+
+/* 撮影地点一覧 */
+
+.replan-stop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.replan-stop-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px;
+  background: #10151D;
+  border: 1px solid #39414D;
+  border-radius: 10px;
+}
+
+.replan-stop-item.completed {
+  background: #1E302C;
+  border-color: #48685C;
+}
+
+.replan-stop-number {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: #353345;
+  color: #D8D1E8;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.replan-stop-item.completed .replan-stop-number {
+  background: #83BBA3;
+  color: #10151D;
+}
+
+.replan-stop-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.replan-stop-name strong {
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.replan-stop-name small {
+  color: #B8BDC5;
+  font-size: 12px;
+}
+
+.replan-stop-status {
+  flex-shrink: 0;
+  color: #B8BDC5;
+  font-size: 12px;
+}
+
+.replan-stop-item.completed .replan-stop-status {
+  color: #83BBA3;
+  font-weight: 600;
+}
+
+/* 再計算の出発地点 */
+
+.replan-location-card {
+  margin-bottom: 24px;
+  padding: 16px;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-radius: 14px;
+}
+
+.replan-location-card strong {
+  display: block;
+  margin-bottom: 8px;
+  color: #ACA3C4;
+  font-size: 15px;
+}
+
+.replan-location-card p {
+  margin: 4px 0;
+  color: #B8BDC5;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.replan-location-card small {
+  display: block;
+  margin-top: 10px;
+  color: #B8BDC5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 再計算の方針 */
+
+.replan-strategy-section {
+  margin-bottom: 24px;
+}
+
+.replan-strategy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.replan-strategy-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 88px;
+  padding: 16px;
+  background: #1C232D;
+  color: #F2F0ED;
+  border: 2px solid #39414D;
+  border-radius: 14px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.replan-strategy-card:hover {
+  background: #252C37;
+}
+
+.replan-strategy-card.selected {
+  background: #292837;
+  border-color: #ACA3C4;
+}
+
+.replan-strategy-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.replan-strategy-text strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.replan-strategy-text p {
+  margin: 0;
+  color: #B8BDC5;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ラジオボタンは共通コンポーネントを使用 */
+/* RadioIndicator.cssで管理 */
+
+/* 再計算について */
+
+.replan-information {
+  padding: 16px;
+  margin-bottom: 16px;
+  background: #1C232D;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+}
+
+.replan-information strong {
+  display: block;
+  margin-bottom: 8px;
+  color: #ACA3C4;
+  font-size: 15px;
+}
+
+.replan-information p {
+  margin: 0;
+  color: #B8BDC5;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.replan-dev-note {
+  color: #B8BDC5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 再計算結果 */
+
+.replan-result-arrow {
+  margin: 4px 0 20px;
+  color: #ACA3C4;
+  font-size: 28px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.replan-result-card {
+  background: #292837;
+  border-color: #ACA3C4;
+}
+
+.replan-status-card h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.replan-result-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.replan-result-summary p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  color: #B8BDC5;
+  font-size: 14px;
+}
+
+.replan-result-summary strong {
+  color: #F2F0ED;
+  font-size: 16px;
+}
+
+.replan-result-added,
+.replan-result-removed {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.replan-result-added {
+  background: #1E302C;
+  color: #83BBA3;
+}
+
+.replan-result-removed {
+  background: #30262B;
+  color: #D4A3A3;
+  text-decoration: line-through;
+}
+
+/* 固定フッター */
+
+.replan-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 14px 16px
+    calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #10151D;
+  border-top: 1px solid #39414D;
+}
+
+/* 再計算・採用ボタン */
+
+.replan-primary-button {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  background: #ACA3C4;
+  color: #10151D;
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.replan-primary-button:hover {
+  background: #C5BDD8;
+}
+
+.replan-primary-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* キャンセルボタン */
+
+.replan-cancel-button {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  background: transparent;
+  color: #F2F0ED;
+  border: 1px solid #555164;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.replan-cancel-button:hover {
+  background: #1C232D;
+}
+
+.replan-page button:focus-visible {
+  outline: 2px solid #ACA3C4;
+  outline-offset: 3px;
+}
