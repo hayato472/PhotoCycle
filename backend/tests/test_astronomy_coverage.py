@@ -532,6 +532,11 @@ def api_client(tmp_path_factory):
         astronomy_metadata_path=(
             settings.astronomy_metadata_path
         ),
+        geoid_grid_path=(directory / 'mesh.npz').parent / 'jp_gsi_gsigeo2011.tif',
+        geoid_metadata_path=(directory / 'mesh.npz').parent / 'geoid.json',
+        dem_path=(directory / 'mesh.npz').parent / 'yokohama_dem.tif',
+        dem_source_path=(directory / 'mesh.npz').parent / 'yokohama_dem_source.tif',
+        dem_metadata_path=(directory / 'mesh.npz').parent / 'dem.json',
     )
 
     with pytest.MonkeyPatch.context() as patch:

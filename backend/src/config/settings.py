@@ -93,7 +93,23 @@ class Settings(BaseSettings):
     @property
     def geoid_metadata_path(self) -> Path:
         return self.resolved_data_dir / "metadata" / "geoid.json"
+    # DEM
 
+    @property
+    def terrain_data_dir(self) -> Path:
+        return self.resolved_data_dir / "processed" / "terrain"
+
+    @property
+    def dem_path(self) -> Path:
+        return self.terrain_data_dir / "yokohama_dem.tif"
+
+    @property
+    def dem_source_path(self) -> Path:
+        return self.terrain_data_dir / "yokohama_dem_source.tif"
+
+    @property
+    def dem_metadata_path(self) -> Path:
+        return self.resolved_data_dir / "metadata" / "dem.json"
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

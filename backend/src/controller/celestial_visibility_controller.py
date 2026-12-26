@@ -189,3 +189,85 @@ def find_windows(
     return VisibilityWindowsResponse.model_validate(
         result
     )
+# Automatic observer elevation
+
+from src.dto.elevation_dto import (
+    AutoVisibilityRequest,
+    AutoVisibilityResponse,
+    ObserverElevationResponse,
+)
+
+from src.controller.elevation_controller import (
+    get_elevation_service,
+)
+
+from src.service.elevation_service import (
+    ElevationService,
+)
+
+from src.model.vertical_datum import HeightReference
+
+
+@router.post(
+    "/check-auto",
+    response_model=AutoVisibilityResponse,
+)
+def check_visibility_auto(
+    payload: AutoVisibilityRequest,
+    service: CelestialVisibilityService = Depends(
+        get_service
+    ),
+    elevation_service: ElevationService = Depends(
+        get_elevation_service
+    ),
+):
+
+    try:
+
+        elevation = (
+            elevation_service.get_observer_elevation(
+                latitude=payload.latitude,
+                longitude=payload.longitude,
+                eye_height_m=payload.eye_height_m,
+                interpolation=payload.interpolation,
+            )
+        )
+
+        elevation_response = (
+            ObserverElevationResponse.model_validate(
+                elevation
+            )
+        )
+
+        if not elevation.available:
+
+            return AutoVisibilityResponse(
+                available=False,
+                elevation=elevation_response,
+                visibility=None,
+            )
+
+        result = service.check(
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            height_m=elevation.orthometric_height_m,
+            height_reference=HeightReference.ORTHOMETRIC,
+            body=payload.body,
+            datetime_value=payload.datetime_value,
+            quality=payload.quality,
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    return AutoVisibilityResponse(
+        available=True,
+        elevation=elevation_response,
+        visibility=VisibilityCheckResponse.from_result(
+            result
+        ),
+    )
