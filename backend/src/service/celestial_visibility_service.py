@@ -268,3 +268,194 @@ class CelestialVisibilityService:
 
             quality=quality.value,
         )
+    def check_batch(
+        self,
+        observations,
+    ):
+        """Evaluate multiple independent observations."""
+
+        if not 1 <= len(observations) <= 100:
+            raise ValueError(
+                "Batch size must be between 1 and 100."
+            )
+
+        return [
+            self.check(**observation)
+            for observation in observations
+        ]
+
+    def find_windows(
+        self,
+        *,
+        latitude,
+        longitude,
+        height_m,
+        height_reference,
+        body,
+        start,
+        end,
+        quality=DEFAULT_QUALITY,
+        step_minutes=5,
+        min_visible_fraction=0.9,
+        max_unknown_fraction=0.0,
+    ):
+        """Find consecutive matching visibility samples."""
+
+        from datetime import timedelta, timezone
+        from numbers import Integral
+
+        if not self.is_ready:
+            raise RuntimeError(
+                "Celestial visibility service unavailable."
+            )
+
+        for value in (start, end):
+
+            if (
+                not isinstance(value, datetime)
+                or value.tzinfo is None
+                or value.utcoffset() is None
+            ):
+                raise ValueError(
+                    "Datetime must include timezone."
+                )
+
+        start = start.astimezone(timezone.utc)
+        end = end.astimezone(timezone.utc)
+
+        duration = end - start
+
+        if not timedelta(0) < duration <= timedelta(
+            hours=24
+        ):
+            raise ValueError(
+                "Invalid search period."
+            )
+
+        if (
+            isinstance(step_minutes, (bool, np.bool_))
+            or not isinstance(step_minutes, Integral)
+            or not 1 <= step_minutes <= 60
+        ):
+            raise ValueError(
+                "Step must be between 1 and 60 minutes."
+            )
+
+        min_visible_fraction = validate_real_scalar(
+            min_visible_fraction,
+            "min_visible_fraction",
+        )
+
+        max_unknown_fraction = validate_real_scalar(
+            max_unknown_fraction,
+            "max_unknown_fraction",
+        )
+
+        if not 0.0 <= min_visible_fraction <= 1.0:
+            raise ValueError(
+                "Invalid visible fraction threshold."
+            )
+
+        if not 0.0 <= max_unknown_fraction <= 1.0:
+            raise ValueError(
+                "Invalid unknown fraction threshold."
+            )
+
+        step = timedelta(
+            minutes=int(step_minutes)
+        )
+
+        evaluation_count = (
+            (duration + step - timedelta(microseconds=1))
+            // step
+        )
+
+        if evaluation_count > 300:
+            raise ValueError(
+                "Search must not exceed 300 evaluations."
+            )
+
+        results = []
+        windows = []
+        current = []
+
+        def flush_window():
+
+            if not current:
+                return
+
+            visible = [
+                item.visibility.clear_fraction
+                for item in current
+            ]
+
+            unknown = [
+                item.visibility.unknown_fraction
+                for item in current
+            ]
+
+            windows.append({
+                "start_utc": (
+                    current[0].position.datetime_utc
+                ),
+                "last_matching_sample_utc": (
+                    current[-1].position.datetime_utc
+                ),
+                "sample_count": len(current),
+                "min_visible_fraction": min(visible),
+                "mean_visible_fraction": (
+                    sum(visible) / len(visible)
+                ),
+                "max_visible_fraction": max(visible),
+                "max_unknown_fraction": max(unknown),
+            })
+
+            current.clear()
+
+        for index in range(evaluation_count):
+
+            timestamp = start + index * step
+
+            result = self.check(
+                latitude=latitude,
+                longitude=longitude,
+                height_m=height_m,
+                height_reference=height_reference,
+                body=body,
+                datetime_value=timestamp,
+                quality=quality,
+            )
+
+            results.append(result)
+
+            visibility = result.visibility
+
+            matches = (
+                result.inside_coverage
+                and visibility.clear_fraction > 0.0
+                and visibility.clear_fraction
+                >= min_visible_fraction
+                and visibility.unknown_fraction
+                <= max_unknown_fraction
+            )
+
+            if matches:
+                current.append(result)
+
+            else:
+                flush_window()
+
+        flush_window()
+
+        return {
+            "body": body,
+            "start_utc": start,
+            "end_utc": end,
+            "step_minutes": int(step_minutes),
+            "evaluation_count": len(results),
+            "min_visible_fraction": min_visible_fraction,
+            "max_unknown_fraction": max_unknown_fraction,
+            "quality": quality,
+            "windows": windows,
+            "samples": results,
+        }

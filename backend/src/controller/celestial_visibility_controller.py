@@ -1,0 +1,191 @@
+"""HTTP endpoints for integrated celestial visibility."""
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+)
+
+from src.model.astronomy import CelestialBody
+
+from src.algorithm.visibility.disk_sampling import (
+    SamplingQuality,
+    DEFAULT_QUALITY,
+)
+
+from src.service.celestial_visibility_service import (
+    CelestialVisibilityService,
+)
+
+from src.dto.celestial_visibility_dto import (
+    MAX_BATCH_SIZE,
+    MAX_SEARCH_HOURS,
+    MAX_WINDOW_EVALUATIONS,
+    VisibilityCheckRequest,
+    VisibilityCheckResponse,
+    VisibilityBatchRequest,
+    VisibilityBatchResponse,
+    VisibilityWindowsRequest,
+    VisibilityWindowsResponse,
+    VisibilityStatusResponse,
+)
+
+
+router = APIRouter(
+    prefix="/api/celestial-visibility",
+    tags=["Celestial Visibility"],
+)
+
+
+def get_service(
+    request: Request,
+) -> CelestialVisibilityService:
+
+    service = getattr(
+        request.app.state,
+        "celestial_visibility_service",
+        None,
+    )
+
+    if service is None or not service.is_ready:
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Celestial visibility service "
+                "is unavailable."
+            ),
+        )
+
+    return service
+
+
+@router.get(
+    "/status",
+    response_model=VisibilityStatusResponse,
+)
+def get_status(request: Request):
+
+    service = getattr(
+        request.app.state,
+        "celestial_visibility_service",
+        None,
+    )
+
+    return VisibilityStatusResponse(
+        ready=(
+            service is not None
+            and service.is_ready
+        ),
+
+        supported_bodies=list(CelestialBody),
+
+        supported_qualities=list(SamplingQuality),
+
+        default_quality=DEFAULT_QUALITY,
+
+        max_batch_size=MAX_BATCH_SIZE,
+
+        max_search_hours=MAX_SEARCH_HOURS,
+
+        max_window_evaluations=MAX_WINDOW_EVALUATIONS,
+    )
+
+
+@router.post(
+    "/check",
+    response_model=VisibilityCheckResponse,
+)
+def check_visibility(
+    payload: VisibilityCheckRequest,
+    service: CelestialVisibilityService = Depends(
+        get_service
+    ),
+):
+
+    try:
+
+        result = service.check(
+            **payload.model_dump(mode="python")
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    return VisibilityCheckResponse.from_result(
+        result
+    )
+
+
+@router.post(
+    "/batch",
+    response_model=VisibilityBatchResponse,
+)
+def check_batch(
+    payload: VisibilityBatchRequest,
+    service: CelestialVisibilityService = Depends(
+        get_service
+    ),
+):
+
+    try:
+
+        results = service.check_batch([
+            observation.model_dump(mode="python")
+            for observation in payload.observations
+        ])
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    return VisibilityBatchResponse(
+        count=len(results),
+
+        results=[
+            VisibilityCheckResponse.from_result(result)
+            for result in results
+        ],
+    )
+
+
+@router.post(
+    "/windows",
+    response_model=VisibilityWindowsResponse,
+)
+def find_windows(
+    payload: VisibilityWindowsRequest,
+    service: CelestialVisibilityService = Depends(
+        get_service
+    ),
+):
+
+    try:
+
+        result = service.find_windows(
+            **payload.model_dump(mode="python")
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    result["samples"] = [
+        VisibilityCheckResponse.from_result(sample)
+        for sample in result["samples"]
+    ]
+
+    return VisibilityWindowsResponse.model_validate(
+        result
+    )

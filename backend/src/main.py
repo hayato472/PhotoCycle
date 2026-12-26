@@ -14,6 +14,10 @@ from src.repository.ephemeris_repository import (
     EphemerisRepository,
 )
 
+from src.repository.geoid_repository import (
+    GeoidRepository,
+)
+
 from src.algorithm.raycasting import (
     RaycastingEngine,
 )
@@ -26,12 +30,24 @@ from src.service.astronomy_service import (
     AstronomyService,
 )
 
+from src.service.celestial_visibility_service import (
+    CelestialVisibilityService,
+)
+
+from src.utils.vertical_datum import (
+    VerticalDatumConverter,
+)
+
 from src.controller.visibility_controller import (
     router as visibility_router,
 )
 
 from src.controller.astronomy_controller import (
     router as astronomy_router,
+)
+
+from src.controller.celestial_visibility_controller import (
+    router as celestial_visibility_router,
 )
 
 
@@ -45,6 +61,7 @@ async def lifespan(app: FastAPI):
 
     app.state.visibility_service = None
     app.state.astronomy_service = None
+    app.state.celestial_visibility_service = None
 
     ephemeris_repository = None
 
@@ -73,11 +90,9 @@ async def lifespan(app: FastAPI):
 
             warmup_seconds = engine.warmup()
 
-            service = VisibilityService(
-                engine
+            app.state.visibility_service = (
+                VisibilityService(engine)
             )
-
-            app.state.visibility_service = service
 
             logger.info(
                 "Visibility engine ready. "
@@ -117,15 +132,12 @@ async def lifespan(app: FastAPI):
 
             ephemeris_info = ephemeris_repository.load()
 
-            astronomy_service = AstronomyService(
-                ephemeris_repository
+            app.state.astronomy_service = (
+                AstronomyService(ephemeris_repository)
             )
 
-            app.state.astronomy_service = astronomy_service
-
             logger.info(
-                "Astronomy engine ready. "
-                "Dataset: %s",
+                "Astronomy engine ready. Dataset: %s",
                 ephemeris_info.dataset,
             )
 
@@ -150,8 +162,70 @@ async def lifespan(app: FastAPI):
             raise
 
         # ==========================
-        # Application running
+        # Integrated Celestial Visibility
         # ==========================
+
+        if (
+            app.state.visibility_service is not None
+            and app.state.astronomy_service is not None
+        ):
+
+            logger.info(
+                "Initializing celestial visibility service"
+            )
+
+            try:
+
+                geoid_repository = GeoidRepository(
+                    grid_path=settings.geoid_grid_path,
+                    metadata_path=settings.geoid_metadata_path,
+                )
+
+                geoid_repository.load()
+
+                vertical_converter = (
+                    VerticalDatumConverter(
+                        geoid_repository
+                    )
+                )
+
+                app.state.celestial_visibility_service = (
+                    CelestialVisibilityService(
+                        astronomy_service=(
+                            app.state.astronomy_service
+                        ),
+                        visibility_service=(
+                            app.state.visibility_service
+                        ),
+                        vertical_converter=vertical_converter,
+                    )
+                )
+
+                logger.info(
+                    "Celestial visibility service ready"
+                )
+
+            except FileNotFoundError:
+
+                logger.warning(
+                    "Geoid data files are missing. "
+                    "Celestial visibility API is unavailable."
+                )
+
+            except Exception:
+
+                logger.exception(
+                    "Celestial visibility initialization failed"
+                )
+
+                raise
+
+        else:
+
+            logger.warning(
+                "Celestial visibility dependencies "
+                "are unavailable."
+            )
 
         logger.info(
             "PhotoCycle backend initialization completed"
@@ -161,10 +235,7 @@ async def lifespan(app: FastAPI):
 
     finally:
 
-        # ==========================
-        # Resource cleanup
-        # ==========================
-
+        app.state.celestial_visibility_service = None
         app.state.visibility_service = None
         app.state.astronomy_service = None
 
@@ -188,13 +259,11 @@ app = FastAPI(
 )
 
 
-app.include_router(
-    visibility_router
-)
+app.include_router(visibility_router)
 
-app.include_router(
-    astronomy_router
-)
+app.include_router(astronomy_router)
+
+app.include_router(celestial_visibility_router)
 
 
 @app.get("/api/health")
