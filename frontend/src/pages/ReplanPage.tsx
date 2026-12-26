@@ -151,9 +151,10 @@ export default function ReplanPage() {
   // 元のナビゲーションに戻る
 
   function handleCancel() {
-    navigate(`/navigation/${planId}`, {
+    navigate(`/movement/${planId}`, {
       state: {
         ...getOriginalSession(),
+        phase: "moving",
         resumeSession: true,
       },
       replace: true,
@@ -281,15 +282,20 @@ export default function ReplanPage() {
         )
       : null;
 
-    navigate(`/navigation/${planId}`, {
+    navigate(`/movement/${planId}`, {
       state: {
         ...getOriginalSession(),
         planId,
         activePlan: newPlan,
         completedStopIds,
+        shootingRecords: session.shootingRecords ?? [],
         currentIndex: nextIndex,
+        position: session.position ?? null,
+        gpsEnabled: session.gpsEnabled === true,
         phase: "moving",
         selectedMode: nextLeg?.mode ?? "徒歩",
+        startedAt: session.startedAt,
+        searchConditions: session.searchConditions,
         resumeSession: true,
       },
       replace: true,

@@ -11,6 +11,7 @@ import CalculatingPage from "./pages/CalculatingPage";
 import PlanListPage from "./pages/PlanListPage";
 import PlanDetailPage from "./pages/PlanDetailPage";
 import NavigationPage from "./pages/NavigationPage";
+import MovementNavigationPage from "./pages/MovementNavigationPage";
 import ReplanPage from "./pages/ReplanPage";
 import CompletionPage from "./pages/CompletionPage";
 import SharePage from "./pages/SharePage";
@@ -50,25 +51,31 @@ export default function App() {
           element={<PlanDetailPage />}
         />
 
-        {/* 06 撮影ナビゲーション */}
+        {/* 06 移動専用ナビゲーション */}
+        <Route
+          path="/movement/:planId"
+          element={<MovementNavigationPage />}
+        />
+
+        {/* 07 撮影専用ガイド */}
         <Route
           path="/navigation/:planId"
           element={<NavigationPage />}
         />
 
-        {/* 07 再計算画面 */}
+        {/* 08 再計算画面 */}
         <Route
           path="/replan/:planId"
           element={<ReplanPage />}
         />
 
-        {/* 08 撮影完了画面 */}
+        {/* 09 撮影完了画面 */}
         <Route
           path="/completion"
           element={<CompletionPage />}
         />
 
-        {/* 09 SNS投稿画像編集画面 */}
+        {/* 10 SNS投稿画像編集画面 */}
         <Route
           path="/share"
           element={<SharePage />}

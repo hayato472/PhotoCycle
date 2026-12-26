@@ -32,6 +32,7 @@
     "oxlint": "^1.98.0",
     "typescript": "~7.1.2",
     "vite": "^8.4.5",
+    "vite-plugin-cesium": "^1.2.23",
     "vitest": "^5.1.2"
   }
 }

@@ -1,0 +1,620 @@
+
+/* =========================================
+   移動ナビゲーション
+   Full Screen Map
+========================================= */
+
+.movement-page {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #101820;
+  color: #F2F0ED;
+  font-family: inherit;
+  isolation: isolate;
+}
+
+/* =========================================
+   全画面地図
+========================================= */
+
+.movement-map-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #1C2730;
+}
+
+.movement-map-layer > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.movement-map-layer .plan-map-wrapper,
+.movement-map-layer .plan-map-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+  background: #1C2730;
+}
+
+.movement-map-layer .plan-map-legend,
+.movement-map-layer .plan-map-route-note {
+  display: none;
+}
+
+/* 地図操作ボタン */
+
+.movement-map-layer .maplibregl-ctrl-top-right {
+  top: 145px;
+  right: 10px;
+}
+
+.movement-map-layer .maplibregl-ctrl-bottom-right {
+  bottom: 100px;
+  right: 10px;
+}
+
+/* =========================================
+   ヘッダー
+========================================= */
+
+.movement-topbar {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(58px + env(safe-area-inset-top, 0px));
+  padding:
+    env(safe-area-inset-top, 0px)
+    16px
+    0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(16,24,32,0.88);
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+  box-sizing: border-box;
+  backdrop-filter: blur(16px);
+}
+
+.movement-back-button,
+.movement-end-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 42px;
+  padding: 0 10px;
+  background: transparent;
+  color: #F2F0ED;
+  border: none;
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.movement-end-button {
+  font-size: 14px;
+  color: #C5B8DE;
+}
+
+.movement-header-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.movement-header-title span {
+  color: #ACA3C4;
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+
+.movement-header-title strong {
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* =========================================
+   右左折案内バナー
+========================================= */
+
+.movement-instruction {
+  position: absolute;
+  z-index: 15;
+  top: calc(env(safe-area-inset-top, 0px) + 72px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 17px;
+  background: rgba(39,36,53,0.95);
+  border: 1px solid rgba(198,184,225,0.55);
+  border-radius: 17px;
+  box-shadow: 0 6px 22px rgba(0,0,0,0.32);
+  backdrop-filter: blur(18px);
+}
+
+.movement-direction-icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 66px;
+  height: 66px;
+  color: #C8B9E8;
+  background: rgba(172,163,196,0.13);
+  border-radius: 14px;
+}
+
+.movement-instruction-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.movement-instruction-text > span {
+  display: block;
+  margin-bottom: 6px;
+  color: #C7B8E5;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.movement-instruction-text h1 {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: clamp(17px, 4.5vw, 22px);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.movement-instruction-text p {
+  margin: 7px 0 0;
+  color: #C3C4CE;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* =========================================
+   GPS状態
+========================================= */
+
+.movement-gps-status {
+  position: absolute;
+  z-index: 12;
+  top: calc(env(safe-area-inset-top, 0px) + 225px);
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  background: rgba(16,24,32,0.88);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 20px;
+  color: #E2E5EA;
+  font-size: 11px;
+  backdrop-filter: blur(12px);
+}
+
+.movement-gps-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8D929B;
+}
+
+.movement-gps-indicator.active {
+  background: #68D59A;
+  box-shadow: 0 0 8px rgba(104,213,154,0.7);
+}
+
+.movement-gps-error {
+  position: absolute;
+  z-index: 25;
+  top: calc(env(safe-area-inset-top, 0px) + 260px);
+  left: 12px;
+  right: 12px;
+  padding: 10px;
+  color: #FFD6D6;
+  background: rgba(110,35,35,0.94);
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+/* =========================================
+   下部パネル
+========================================= */
+
+.movement-bottom-panel {
+  position: absolute;
+  z-index: 20;
+  left: 10px;
+  right: 10px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: rgba(22,31,41,0.96);
+  border: 1px solid rgba(255,255,255,0.17);
+  border-radius: 17px;
+  box-shadow: 0 5px 25px rgba(0,0,0,0.4);
+  backdrop-filter: blur(20px);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* =========================================
+   折りたたみボタン
+========================================= */
+
+.movement-panel-toggle {
+  display: block;
+  width: 100%;
+  padding: 12px 16px 10px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.movement-destination-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.movement-panel-label {
+  display: block;
+  margin-bottom: 4px;
+  color: #ACA3C4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.movement-destination-heading h2 {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.movement-destination-number {
+  color: #B8ADD2;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.movement-toggle-hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 7px;
+  color: #9DA7B3;
+  font-size: 10px;
+}
+
+.movement-chevron {
+  display: inline-block;
+  color: #C5B8DE;
+  font-size: 21px;
+  transition: transform 0.2s ease;
+  transform: rotate(0deg);
+}
+
+.movement-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* 閉じた状態 */
+
+.movement-bottom-panel.collapsed {
+  border-radius: 16px;
+}
+
+.movement-bottom-panel.collapsed .movement-panel-toggle {
+  padding-top: 11px;
+  padding-bottom: 9px;
+}
+
+/* =========================================
+   展開時の詳細
+========================================= */
+
+.movement-panel-details {
+  padding: 0 16px 15px;
+  animation: movement-panel-open 0.2s ease;
+}
+
+@keyframes movement-panel-open {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 撮影構図 */
+
+.movement-destination-composition {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: rgba(8,14,21,0.65);
+  border-radius: 9px;
+}
+
+.movement-destination-composition span {
+  color: #AEB6C1;
+  font-size: 11px;
+}
+
+.movement-destination-composition strong {
+  color: #C7B8E5;
+  font-size: 13px;
+}
+
+/* 到着予測・距離 */
+
+.movement-statistics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.movement-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: rgba(44,55,67,0.72);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+}
+
+.movement-stat-card span {
+  color: #B9C0CA;
+  font-size: 11px;
+}
+
+.movement-stat-card strong {
+  color: #FFFFFF;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.movement-stat-card small {
+  color: #929BA7;
+  font-size: 9px;
+}
+
+/* =========================================
+   クイック操作
+========================================= */
+
+.movement-quick-controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 11px;
+}
+
+.movement-control-button {
+  min-width: 0;
+  padding: 9px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #D5D9E0;
+  background: rgba(51,62,74,0.75);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.movement-control-button span {
+  color: #C3B7DE;
+  font-size: 17px;
+}
+
+.movement-control-button.active {
+  background: rgba(117,103,151,0.35);
+  border-color: #ACA3C4;
+}
+
+/* =========================================
+   移動手段
+========================================= */
+
+.movement-transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: #B9C0CA;
+  font-size: 12px;
+}
+
+.movement-transport-row select {
+  min-width: 110px;
+  padding: 8px 12px;
+  color: #FFFFFF;
+  background: #303B48;
+  border: 1px solid #586170;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* =========================================
+   到着ボタン
+========================================= */
+
+.movement-arrival-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 13px;
+  color: #171421;
+  background: #B2A5CA;
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.15s ease;
+}
+
+.movement-arrival-button:hover {
+  background: #C5B9DC;
+}
+
+.movement-arrival-button:active {
+  transform: scale(0.98);
+}
+
+/* =========================================
+   読み込み・エラー
+========================================= */
+
+.movement-map-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: #D7D9DF;
+  background: #1C2730;
+  font-size: 14px;
+}
+
+.movement-error {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+.movement-error h1 {
+  font-size: 21px;
+}
+
+.movement-error p {
+  color: #B9C0CA;
+  line-height: 1.7;
+}
+
+.movement-error button {
+  padding: 13px 22px;
+  color: #171421;
+  background: #B2A5CA;
+  border: none;
+  border-radius: 9px;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+/* =========================================
+   小型画面
+========================================= */
+
+@media (max-height: 700px) {
+  .movement-instruction {
+    padding: 11px;
+  }
+
+  .movement-direction-icon {
+    width: 48px;
+    height: 48px;
+  }
+
+  .movement-direction-icon svg {
+    width: 38px;
+    height: 38px;
+  }
+
+  .movement-instruction-text p {
+    display: none;
+  }
+
+  .movement-gps-status {
+    top: calc(env(safe-area-inset-top, 0px) + 185px);
+  }
+
+  .movement-panel-details {
+    padding-bottom: 10px;
+  }
+
+  .movement-stat-card {
+    padding: 7px 9px;
+  }
+
+  .movement-stat-card strong {
+    font-size: 18px;
+  }
+
+  .movement-arrival-button {
+    min-height: 47px;
+  }
+}
+
+/* =========================================
+   デスクトップ
+========================================= */
+
+@media (min-width: 768px) {
+  .movement-bottom-panel {
+    left: auto;
+    right: 20px;
+    bottom: 20px;
+    width: 390px;
+  }
+
+  .movement-instruction {
+    left: 20px;
+    right: auto;
+    width: 430px;
+  }
+
+  .movement-gps-status {
+    left: 20px;
+  }
+}

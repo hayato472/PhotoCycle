@@ -1,11 +1,14 @@
 
 import { lazy, Suspense } from "react";
+
 import {
   useNavigate,
   useParams,
   useLocation,
 } from "react-router-dom";
+
 import { mockPlans } from "../mocks/mockPlans";
+
 import "../styles/PlanDetailPage.css";
 
 const PlanMap = lazy(
@@ -68,6 +71,22 @@ export default function PlanDetailPage() {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
+    });
+  }
+
+  // 移動ナビゲーションを開始
+
+  function handleStartNavigation() {
+    navigate(`/movement/${plan!.id}`, {
+      state: {
+        activePlan: plan,
+        searchConditions,
+        completedStopIds: [],
+        shootingRecords: [],
+        currentIndex: 0,
+        phase: "moving",
+        startedAt: new Date().toISOString(),
+      },
     });
   }
 
@@ -226,15 +245,9 @@ export default function PlanDetailPage() {
         <button
           type="button"
           className="plan-detail-start-button"
-          onClick={() =>
-            navigate(`/navigation/${plan.id}`, {
-              state: {
-                searchConditions,
-              },
-            })
-          }
+          onClick={handleStartNavigation}
         >
-          このプランで撮影を開始する →
+          目的地に向かう →
         </button>
       </footer>
 

@@ -3,11 +3,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "../styles/SearchConditionPage.css";
 
+type LocationType = "gps" | "search" | "map";
+
 export default function SearchConditionPage() {
   const navigate = useNavigate();
 
   const [locationType, setLocationType] =
-    useState("gps");
+    useState<LocationType>("gps");
 
   const [locationName, setLocationName] =
     useState("");
@@ -30,6 +32,24 @@ export default function SearchConditionPage() {
   );
 
   const [prepTime, setPrepTime] = useState(15);
+
+  const locationOptions: {
+    id: LocationType;
+    label: string;
+  }[] = [
+    {
+      id: "gps",
+      label: "現在地を使用",
+    },
+    {
+      id: "search",
+      label: "場所・駅名から検索",
+    },
+    {
+      id: "map",
+      label: "地図から選択",
+    },
+  ];
 
   return (
     <main className="search-page">
@@ -60,20 +80,7 @@ export default function SearchConditionPage() {
           <h2>出発地点</h2>
 
           <div className="location-options">
-            {[
-              {
-                id: "gps",
-                label: "現在地を使用",
-              },
-              {
-                id: "search",
-                label: "場所・駅名から検索",
-              },
-              {
-                id: "map",
-                label: "地図から選択",
-              },
-            ].map((item) => (
+            {locationOptions.map((item) => (
               <button
                 type="button"
                 key={item.id}
@@ -89,7 +96,9 @@ export default function SearchConditionPage() {
                   setLocationType(item.id)
                 }
               >
-                {item.label}
+                <span className="location-option-label">
+                  {item.label}
+                </span>
 
                 <span
                   className="location-radio-icon"
