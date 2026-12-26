@@ -1,5 +1,5 @@
 
-import { lazy, Suspense } from "react";
+import { useState, lazy, Suspense } from "react";
 
 import {
   useNavigate,
@@ -15,10 +15,17 @@ const PlanMap = lazy(
   () => import("../components/PlanMap")
 );
 
+const ShootingPreview3D = lazy(
+  () => import("../components/ShootingPreview3D")
+);
+
 export default function PlanDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { planId } = useParams();
+
+  const [expandedStopId, setExpandedStopId] =
+    useState<string | null>(null);
 
   const plan = mockPlans.find(
     (item) => item.id === planId
@@ -27,8 +34,6 @@ export default function PlanDetailPage() {
   const searchConditions =
     location.state?.searchConditions ??
     location.state;
-
-  // プランが存在しない場合
 
   if (!plan) {
     return (
@@ -44,8 +49,6 @@ export default function PlanDetailPage() {
       </main>
     );
   }
-
-  // 出発日時から撮影予定時刻を算出
 
   function formatTime(offset: number) {
     if (
@@ -74,8 +77,6 @@ export default function PlanDetailPage() {
     });
   }
 
-  // 移動ナビゲーションを開始
-
   function handleStartNavigation() {
     navigate(`/movement/${plan!.id}`, {
       state: {
@@ -90,10 +91,14 @@ export default function PlanDetailPage() {
     });
   }
 
+  function togglePreview(stopId: string) {
+    setExpandedStopId((current) =>
+      current === stopId ? null : stopId
+    );
+  }
+
   return (
     <main className="plan-detail-page">
-
-      {/* ヘッダー */}
 
       <header className="plan-detail-header">
         <button
@@ -135,7 +140,7 @@ export default function PlanDetailPage() {
           </p>
         </section>
 
-        {/* 地図 */}
+        {/* 撮影ルート */}
 
         <section className="plan-detail-map-section">
           <h2>撮影ルート</h2>
@@ -151,7 +156,7 @@ export default function PlanDetailPage() {
           </Suspense>
         </section>
 
-        {/* 撮影タイムライン */}
+        {/* 撮影スケジュール */}
 
         <section className="plan-detail-timeline">
           <h2>撮影スケジュール</h2>
@@ -166,6 +171,9 @@ export default function PlanDetailPage() {
                     leg.toStopId === nextStop.id
                 )
               : undefined;
+
+            const isExpanded =
+              expandedStopId === stop.id;
 
             return (
               <div
@@ -203,13 +211,76 @@ export default function PlanDetailPage() {
                     {stop.reason}
                   </p>
 
+                  {/* 3D景色予想図の展開 */}
+
                   <button
                     type="button"
-                    className="timeline-3d-button"
-                    disabled
+                    className={`timeline-3d-button ${
+                      isExpanded ? "expanded" : ""
+                    }`}
+                    aria-expanded={isExpanded}
+                    aria-controls={`preview-${stop.id}`}
+                    onClick={() =>
+                      togglePreview(stop.id)
+                    }
                   >
-                    3Dで構図を確認（実装予定）
+                    <span>
+                      {isExpanded
+                        ? "3D景色予想図を閉じる"
+                        : "3D景色予想図を確認"}
+                    </span>
+
+                    <span className="timeline-3d-arrow">
+                      {isExpanded ? "−" : "＋"}
+                    </span>
                   </button>
+
+                  {isExpanded && (
+                    <div
+                      id={`preview-${stop.id}`}
+                      className="timeline-3d-preview"
+                    >
+                      <div className="timeline-3d-preview-heading">
+                        <div>
+                          <span>SCENERY PREVIEW</span>
+                          <h4>{stop.name}からの景色</h4>
+                        </div>
+
+                        <span className="timeline-3d-badge">
+                          PLATEAU
+                        </span>
+                      </div>
+
+                      <p className="timeline-3d-description">
+                        撮影地点から見える建築物を
+                        3D都市モデルで確認できます。
+                      </p>
+
+                      <Suspense
+                        fallback={
+                          <div className="timeline-3d-loading">
+                            3D予想図を準備しています...
+                          </div>
+                        }
+                      >
+                        <ShootingPreview3D
+                          stop={stop}
+                        />
+                      </Suspense>
+
+                      <div className="timeline-3d-coordinates">
+                        <span>
+                          緯度：
+                          {stop.latitude.toFixed(5)}
+                        </span>
+
+                        <span>
+                          経度：
+                          {stop.longitude.toFixed(5)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                 </div>
 
@@ -217,9 +288,7 @@ export default function PlanDetailPage() {
                   <div className="timeline-leg">
                     <span>↓</span>
 
-                    <span>
-                      {nextLeg.mode}
-                    </span>
+                    <span>{nextLeg.mode}</span>
 
                     <span>
                       約{nextLeg.duration}分

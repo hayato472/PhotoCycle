@@ -1,331 +1,109 @@
 
-/* ページ全体 */
-
-.plan-detail-page {
-  min-height: 100dvh;
-  background: #10151D;
-  color: #F2F0ED;
-  text-align: left;
-  font-family: inherit;
-}
-
-.plan-detail-page h1,
-.plan-detail-page h2,
-.plan-detail-page h3 {
-  color: #F2F0ED;
-  letter-spacing: normal;
-}
-
-/* ヘッダー */
-
-.plan-detail-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 16px;
-  background: #10151D;
-  border-bottom: 1px solid #39414D;
-  box-sizing: border-box;
-}
-
-.plan-detail-header h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.plan-detail-header button {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  background: #1C232D;
-  color: #F2F0ED;
-  border: 1px solid #39414D;
-  border-radius: 12px;
-  font-size: 22px;
-  cursor: pointer;
-}
-
-/* メインコンテンツ */
-
-.plan-detail-content {
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 20px 16px 120px;
-  box-sizing: border-box;
-}
-
-/* プラン概要 */
-
-.plan-detail-overview {
-  padding: 18px;
-  margin-bottom: 24px;
-  background: #1C232D;
-  border: 1px solid #39414D;
-  border-radius: 16px;
-}
-
-.plan-detail-overview h2 {
-  margin: 0 0 10px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.plan-detail-overview > p {
-  color: #B8BDC5;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.plan-detail-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 16px 0;
-}
-
-.plan-detail-summary span {
-  padding: 12px 8px;
-  background: #10151D;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.plan-detail-overview .plan-detail-transport {
-  color: #ACA3C4;
-  font-weight: 600;
-}
-
-/* 地図 */
-
-.plan-detail-map-section {
-  margin-bottom: 28px;
-}
-
-.plan-detail-map-section h2,
-.plan-detail-timeline h2 {
-  margin: 0 0 14px;
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.plan-map-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 300px;
-  background: #1C232D;
-  color: #B8BDC5;
-  border-radius: 14px;
-  font-size: 14px;
-}
-
-/* 撮影タイムライン */
-
-.plan-detail-timeline {
-  margin-bottom: 24px;
-}
-
-.timeline-item {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-/* 撮影地点カード */
-
-.timeline-stop {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  padding: 16px;
-  background: #1C232D;
-  border: 1px solid #39414D;
-  border-radius: 14px;
-  box-sizing: border-box;
-}
-
-.timeline-stop-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.timeline-stop-header > div {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 撮影地点番号 */
-
-.timeline-number {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  background: #ACA3C4;
-  color: #10151D;
-  border-radius: 50%;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-/* 撮影時刻 */
-
-.timeline-time {
-  display: block;
-  margin-bottom: 5px;
-  color: #ACA3C4;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-/* 撮影地点名 */
-
-.timeline-stop-header h3 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-/* 構図・撮影時間 */
-
-.timeline-stop-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.timeline-stop-details span {
-  padding: 6px 10px;
-  background: #353345;
-  color: #D8D1E8;
-  border-radius: 7px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 撮影地点の選定理由 */
-
-.timeline-reason {
-  width: 100%;
-  margin: 0 0 14px;
-  color: #B8BDC5;
-  font-size: 14px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
-/* 3D構図確認ボタン */
+/* 3D景色予想図 */
 
 .timeline-3d-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  background: transparent;
-  color: #ACA3C4;
-  border: 1px solid #555164;
+  min-height: 48px;
+  padding: 12px 15px;
+  background: #272536;
+  color: #C9BFDF;
+  border: 1px solid #625A78;
   border-radius: 10px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
 }
 
-.timeline-3d-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.timeline-3d-button:hover,
+.timeline-3d-button.expanded {
+  background: #353147;
 }
 
-/* 撮影地点間の移動 */
+.timeline-3d-arrow {
+  font-size: 20px;
+}
 
-.timeline-leg {
+.timeline-3d-preview {
+  margin-top: 14px;
+  padding: 14px;
+  background: #131923;
+  border: 1px solid #39414D;
+  border-radius: 12px;
+  animation: preview-open 0.25s ease;
+}
+
+@keyframes preview-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.timeline-3d-preview-heading {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 10px;
-  min-height: 60px;
-  padding: 10px 16px;
-  color: #B8BDC5;
-  font-size: 13px;
-  box-sizing: border-box;
+  margin-bottom: 10px;
 }
 
-.timeline-leg span:first-child {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 32px;
-  background: #1C232D;
-  border-radius: 8px;
+.timeline-3d-preview-heading > div > span {
   color: #ACA3C4;
-  font-size: 18px;
+  font-size: 9px;
+  letter-spacing: 1.5px;
 }
 
-/* 開発モードの注意書き */
+.timeline-3d-preview-heading h4 {
+  margin: 5px 0 0;
+  color: #F2F0ED;
+  font-size: 16px;
+}
 
-.plan-detail-note {
-  margin: 16px 0;
-  color: #B8BDC5;
+.timeline-3d-badge {
+  padding: 6px 9px;
+  color: #D8D1E8;
+  background: #353345;
+  border-radius: 6px;
+  font-size: 10px;
+}
+
+.timeline-3d-description {
+  margin: 0 0 12px;
+  color: #AEB6C1;
   font-size: 12px;
   line-height: 1.7;
 }
 
-/* 固定フッター */
-
-.plan-detail-footer {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 30;
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 14px 16px
-    calc(14px + env(safe-area-inset-bottom, 0px));
-  background: #10151D;
-  border-top: 1px solid #39414D;
-  box-sizing: border-box;
-}
-
-.plan-detail-start-button {
-  width: 100%;
-  min-height: 52px;
-  padding: 12px 16px;
-  background: #ACA3C4;
-  color: #10151D;
-  border: none;
+.timeline-3d-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  background: #1C232D;
+  color: #C9BFDF;
   border-radius: 12px;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
+  font-size: 13px;
 }
 
-.plan-detail-start-button:hover {
-  background: #C5BDD8;
+.timeline-3d-coordinates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+  color: #AEB6C1;
+  font-size: 11px;
 }
 
-.plan-detail-page button:focus-visible {
-  outline: 2px solid #ACA3C4;
-  outline-offset: 3px;
+.timeline-3d-preview .shooting-preview-3d {
+  height: clamp(260px, 65vw, 380px);
 }

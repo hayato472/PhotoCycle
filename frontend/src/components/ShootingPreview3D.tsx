@@ -8,30 +8,21 @@ import "../styles/ShootingPreview3D.css";
 
 import type { Stop } from "../mocks/mockPlans";
 
+import {
+  TILESET_CONFIGS,
+  TILESET_OPTIONS,
+  SCENE_OPTIONS,
+  INITIAL_CAMERA,
+  DEFAULT_LOD,
+} from "../config/plateau";
+
 type Props = {
   stop: Stop;
 };
 
-type PlateauDataset = {
-  city_code?: string;
-  type_en?: string;
-  format?: string;
-  lod?: string | number;
-  composite_url?: string | null;
-  url?: string;
-  year?: number | string;
-};
-
-type PlateauResponse = {
-  datasets?: PlateauDataset[];
-};
-
-const DATA_CATALOG_URL =
-  "https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets";
-
-const CITY_CODE = "14100";
-
-function getCameraHeading(composition: Stop["composition"]) {
+function getCameraHeading(
+  composition: Stop["composition"]
+): number {
   switch (composition) {
     case "真上":
       return 0;
@@ -49,12 +40,14 @@ function getCameraHeading(composition: Stop["composition"]) {
 export default function ShootingPreview3D({
   stop,
 }: Props) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef =
+    useRef<HTMLDivElement | null>(null);
 
-  const viewerRef = useRef<Cesium.Viewer | null>(null);
+  const viewerRef =
+    useRef<Cesium.Viewer | null>(null);
 
-  const tilesetRef =
-    useRef<Cesium.Cesium3DTileset | null>(null);
+  const tilesetsRef =
+    useRef<Cesium.Cesium3DTileset[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -63,7 +56,9 @@ export default function ShootingPreview3D({
     let cancelled = false;
 
     let viewer: Cesium.Viewer | null = null;
-    let loadedTileset: Cesium.Cesium3DTileset | null = null;
+
+    const loadedTilesets:
+      Cesium.Cesium3DTileset[] = [];
 
     async function initialize() {
       if (!containerRef.current) return;
@@ -72,6 +67,8 @@ export default function ShootingPreview3D({
       setError("");
 
       try {
+        // Cesium Viewer
+
         viewer = new Cesium.Viewer(
           containerRef.current,
           {
@@ -85,9 +82,14 @@ export default function ShootingPreview3D({
             fullscreenButton: false,
             infoBox: false,
             selectionIndicator: false,
+
             baseLayer: false,
-            requestRenderMode: true,
-            maximumRenderTimeChange: Infinity,
+
+            terrainProvider:
+              new Cesium.EllipsoidTerrainProvider(),
+
+            requestRenderMode:
+              SCENE_OPTIONS.requestRenderMode,
           }
         );
 
@@ -98,113 +100,155 @@ export default function ShootingPreview3D({
 
         viewerRef.current = viewer;
 
+        // 背景・地表設定
+
+        viewer.scene.globe.baseColor =
+          Cesium.Color.fromCssColorString(
+            SCENE_OPTIONS.globeBaseColor
+          );
+
         viewer.scene.backgroundColor =
-          Cesium.Color.fromCssColorString("#101820");
+          Cesium.Color.fromCssColorString(
+            SCENE_OPTIONS.backgroundColor
+          );
 
-        viewer.scene.globe.show = false;
-
-        viewer.scene.screenSpaceCameraController.enableCollisionDetection =
-          true;
+        // 撮影地点にカメラを設定
 
         const heading = Cesium.Math.toRadians(
           getCameraHeading(stop.composition)
         );
 
-        // 撮影地点付近の地上視点
-
         viewer.camera.setView({
-          destination: Cesium.Cartesian3.fromDegrees(
-            stop.longitude,
-            stop.latitude,
-            35
-          ),
+          destination:
+            Cesium.Cartesian3.fromDegrees(
+              stop.longitude,
+              stop.latitude,
+              INITIAL_CAMERA.heightMeters
+            ),
+
           orientation: {
             heading,
-            pitch: Cesium.Math.toRadians(-8),
-            roll: 0,
+            pitch: Cesium.Math.toRadians(
+              INITIAL_CAMERA.pitchDegrees
+            ),
+            roll: Cesium.Math.toRadians(
+              INITIAL_CAMERA.rollDegrees
+            ),
           },
         });
 
-        // PLATEAUデータカタログを取得
+        // 西区・中区のLOD1を読み込む
 
-        const response = await fetch(DATA_CATALOG_URL);
+        const results = await Promise.allSettled(
+          TILESET_CONFIGS.map(async (config) => {
+            const tileset =
+              await Cesium.Cesium3DTileset.fromUrl(
+                config.urls[DEFAULT_LOD],
+                { ...TILESET_OPTIONS }
+              );
 
-        if (!response.ok) {
-          throw new Error(
-            `PLATEAU APIエラー: ${response.status}`
-          );
-        }
+            if (cancelled) {
+              tileset.destroy();
+              return;
+            }
 
-        const catalog =
-          (await response.json()) as PlateauResponse;
+            loadedTilesets.push(tileset);
+
+            viewer!.scene.primitives.add(
+              tileset
+            );
+
+            // 個別タイルの読み込みエラー
+
+            tileset.tileFailed.addEventListener(
+              (event) => {
+                console.error(
+                  `[PLATEAU] ${config.name} tile failed`,
+                  event
+                );
+              }
+            );
+
+            tileset.initialTilesLoaded.addEventListener(
+              () => {
+                console.info(
+                  `[PLATEAU] ${config.name} LOD${DEFAULT_LOD}: Ready`
+                );
+
+                viewer?.scene.requestRender();
+              }
+            );
+
+            console.info(
+              `[PLATEAU] ${config.name} LOD${DEFAULT_LOD}: Added`
+            );
+          })
+        );
 
         if (cancelled) return;
 
-        const datasets = catalog.datasets ?? [];
+        // 読み込み結果を確認
 
-        // 横浜市の建築物3D Tilesを検索
+        const failures = results
+          .map((result, index) => ({
+            result,
+            config: TILESET_CONFIGS[index],
+          }))
+          .filter(
+            (item) => item.result.status === "rejected"
+          );
 
-        const candidates = datasets
-          .filter((item) =>
-            item.city_code === CITY_CODE &&
-            item.type_en === "bldg" &&
-            item.format === "3D Tiles" &&
-            item.composite_url
-          )
-          .sort((a, b) => {
-            const lodA = Number(a.lod ?? 0);
-            const lodB = Number(b.lod ?? 0);
-
-            return lodB - lodA;
+        if (failures.length > 0) {
+          failures.forEach(({ result, config }) => {
+            if (result.status === "rejected") {
+              console.error(
+                `[PLATEAU] ${config.name} initialization failed`,
+                result.reason
+              );
+            }
           });
 
-        const selectedDataset = candidates.find(
-          (item) => Number(item.lod) === 2
-        ) ?? candidates[0];
+          if (loadedTilesets.length === 0) {
+            throw new Error(
+              "西区・中区のPLATEAUデータを読み込めませんでした。"
+            );
+          }
 
-        if (!selectedDataset?.composite_url) {
-          throw new Error(
-            "横浜市の建築物3D Tilesデータが見つかりません。"
+          setError(
+            `一部の区域のみ表示されています。読み込み失敗: ${failures.map((item) => item.config.name).join("、")}`
           );
         }
 
-        // 3D Tilesを読み込む
+        tilesetsRef.current = loadedTilesets;
 
-        loadedTileset =
-          await Cesium.Cesium3DTileset.fromUrl(
-            selectedDataset.composite_url
-          );
-
-        if (cancelled) {
-          loadedTileset.destroy();
-          return;
-        }
-
-        tilesetRef.current = loadedTileset;
-
-        viewer.scene.primitives.add(loadedTileset);
-
-        // 撮影地点を基準にカメラを再設定
+        // 撮影地点のカメラを再設定
 
         viewer.camera.setView({
-          destination: Cesium.Cartesian3.fromDegrees(
-            stop.longitude,
-            stop.latitude,
-            35
-          ),
+          destination:
+            Cesium.Cartesian3.fromDegrees(
+              stop.longitude,
+              stop.latitude,
+              INITIAL_CAMERA.heightMeters
+            ),
+
           orientation: {
             heading,
-            pitch: Cesium.Math.toRadians(-8),
-            roll: 0,
+            pitch: Cesium.Math.toRadians(
+              INITIAL_CAMERA.pitchDegrees
+            ),
+            roll: Cesium.Math.toRadians(
+              INITIAL_CAMERA.rollDegrees
+            ),
           },
         });
 
         viewer.scene.requestRender();
 
         setLoading(false);
+
       } catch (err) {
         console.error(
-          "ShootingPreview3D error:",
+          "[ShootingPreview3D] Initialization error",
           err
         );
 
@@ -220,17 +264,39 @@ export default function ShootingPreview3D({
       }
     }
 
-    initialize();
+    void initialize();
 
     return () => {
       cancelled = true;
 
-      if (viewer && !viewer.isDestroyed()) {
+      // Tilesetを破棄
+
+      for (const tileset of loadedTilesets) {
+        if (
+          !tileset.isDestroyed()
+        ) {
+          viewer?.scene.primitives.remove(
+            tileset
+          );
+
+          if (!tileset.isDestroyed()) {
+            tileset.destroy();
+          }
+        }
+      }
+
+      tilesetsRef.current = [];
+
+      // Viewerを破棄
+
+      if (
+        viewer &&
+        !viewer.isDestroyed()
+      ) {
         viewer.destroy();
       }
 
       viewerRef.current = null;
-      tilesetRef.current = null;
     };
   }, [
     stop.id,
@@ -249,6 +315,7 @@ export default function ShootingPreview3D({
 
       {loading && (
         <div className="shooting-preview-overlay">
+
           <div className="shooting-preview-spinner" />
 
           <strong>
@@ -256,29 +323,38 @@ export default function ShootingPreview3D({
           </strong>
 
           <span>
-            PLATEAU建築物データを取得中...
+            横浜市西区・中区 / PLATEAU LOD1
           </span>
+
         </div>
       )}
 
       {error && (
         <div className="shooting-preview-error">
+
           <strong>
-            3D予想図を表示できません
+            3D予想図の読み込み状況
           </strong>
 
           <p>{error}</p>
 
           <small>
-            データ配信状況またはネットワークを確認してください。
+            Consoleで区域ごとの読み込み結果を確認してください。
           </small>
+
         </div>
       )}
 
       <div className="shooting-preview-label">
+
         <span>3D CITY MODEL</span>
+
         <strong>{stop.name}</strong>
-        <small>PLATEAU / YOKOHAMA</small>
+
+        <small>
+          PLATEAU 2024 / YOKOHAMA
+        </small>
+
       </div>
 
       <div className="shooting-preview-disclaimer">
