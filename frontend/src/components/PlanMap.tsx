@@ -12,11 +12,14 @@ type CurrentPosition = {
   latitude: number;
   longitude: number;
   accuracy: number;
+  heading: number | null;
+  speed: number | null;
 };
 
 type PlanMapProps = {
   plan: Plan;
   position?: CurrentPosition | null;
+  followNavigation?: boolean;
 };
 
 const transportColors = {
@@ -28,6 +31,7 @@ const transportColors = {
 export default function PlanMap({
   plan,
   position,
+  followNavigation = false,
 }: PlanMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -287,8 +291,6 @@ export default function PlanMap({
           .setLngLat(coordinates)
           .addTo(map);
     } else {
-      // GPS更新時は座標だけ変更
-
       currentMarkerRef.current.setLngLat(
         coordinates
       );
@@ -332,6 +334,42 @@ export default function PlanMap({
     };
   }, [position, plan]);
 
+  // ナビゲーション中の地図追従
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map || !position || !followNavigation) {
+      return;
+    }
+
+    // CameraOptionsではなく、
+    // easeToの引数に直接オプションを渡す
+
+    map.easeTo({
+      center: [
+        position.longitude,
+        position.latitude,
+      ],
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 450,
+      essential: true,
+
+      ...(position.heading !== null
+        ? {
+            bearing: position.heading,
+            pitch: 45,
+          }
+        : {}),
+    });
+
+  }, [
+    position?.latitude,
+    position?.longitude,
+    position?.heading,
+    followNavigation,
+  ]);
+
   // 現在地へ地図を移動
 
   function moveToCurrentPosition() {
@@ -343,6 +381,11 @@ export default function PlanMap({
         position.latitude,
       ],
       zoom: 16,
+      bearing:
+        followNavigation && position.heading !== null
+          ? position.heading
+          : mapRef.current.getBearing(),
+      pitch: followNavigation ? 45 : mapRef.current.getPitch(),
       duration: 800,
     });
   }
