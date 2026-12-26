@@ -6,48 +6,33 @@ from fastapi import FastAPI
 
 from src.config.settings import get_settings
 
-from src.repository.building_repository import (
-    BuildingRepository,
-)
+from src.repository.building_repository import BuildingRepository
+from src.repository.ephemeris_repository import EphemerisRepository
+from src.repository.geoid_repository import GeoidRepository
+from src.repository.dem_repository import DEMRepository
 
-from src.repository.ephemeris_repository import (
-    EphemerisRepository,
-)
+from src.algorithm.raycasting import RaycastingEngine
 
-from src.repository.geoid_repository import (
-    GeoidRepository,
-)
-
-from src.algorithm.raycasting import (
-    RaycastingEngine,
-)
-
-from src.service.visibility_service import (
-    VisibilityService,
-)
-
-from src.service.astronomy_service import (
-    AstronomyService,
-)
-
+from src.service.visibility_service import VisibilityService
+from src.service.astronomy_service import AstronomyService
 from src.service.celestial_visibility_service import (
     CelestialVisibilityService,
 )
+from src.service.elevation_service import ElevationService
 
-from src.utils.vertical_datum import (
-    VerticalDatumConverter,
-)
+from src.utils.vertical_datum import VerticalDatumConverter
 
 from src.controller.visibility_controller import (
     router as visibility_router,
 )
-
 from src.controller.astronomy_controller import (
     router as astronomy_router,
 )
-
 from src.controller.celestial_visibility_controller import (
     router as celestial_visibility_router,
+)
+from src.controller.elevation_controller import (
+    router as elevation_router,
 )
 
 
@@ -62,18 +47,17 @@ async def lifespan(app: FastAPI):
     app.state.visibility_service = None
     app.state.astronomy_service = None
     app.state.celestial_visibility_service = None
+    app.state.dem_repository = None
+    app.state.elevation_service = None
 
     ephemeris_repository = None
+    vertical_converter = None
 
     try:
 
         # ==========================
         # Visibility Engine
         # ==========================
-
-        logger.info(
-            "Initializing PhotoCycle visibility engine"
-        )
 
         try:
 
@@ -84,9 +68,7 @@ async def lifespan(app: FastAPI):
 
             building_mesh = repository.load()
 
-            engine = RaycastingEngine(
-                building_mesh
-            )
+            engine = RaycastingEngine(building_mesh)
 
             warmup_seconds = engine.warmup()
 
@@ -95,8 +77,7 @@ async def lifespan(app: FastAPI):
             )
 
             logger.info(
-                "Visibility engine ready. "
-                "Warmup: %.3f seconds",
+                "Visibility engine ready. Warmup: %.3f seconds",
                 warmup_seconds,
             )
 
@@ -107,21 +88,9 @@ async def lifespan(app: FastAPI):
                 "Visibility API is unavailable."
             )
 
-        except Exception:
-
-            logger.exception(
-                "Visibility engine initialization failed"
-            )
-
-            raise
-
         # ==========================
         # Astronomy Engine
         # ==========================
-
-        logger.info(
-            "Initializing PhotoCycle astronomy engine"
-        )
 
         try:
 
@@ -153,72 +122,104 @@ async def lifespan(app: FastAPI):
                 "Astronomy API is unavailable."
             )
 
-        except Exception:
+        # ==========================
+        # Vertical Datum Engine
+        # ==========================
 
-            logger.exception(
-                "Astronomy engine initialization failed"
+        try:
+
+            geoid_repository = GeoidRepository(
+                grid_path=settings.geoid_grid_path,
+                metadata_path=settings.geoid_metadata_path,
             )
 
-            raise
+            geoid_repository.load()
+
+            vertical_converter = VerticalDatumConverter(
+                geoid_repository
+            )
+
+            logger.info("Vertical datum engine ready")
+
+        except FileNotFoundError:
+
+            logger.warning(
+                "Geoid data files are missing."
+            )
 
         # ==========================
-        # Integrated Celestial Visibility
+        # DEM Repository
+        # ==========================
+
+        try:
+
+            dem_repository = DEMRepository(
+                dem_path=settings.dem_path,
+                source_path=settings.dem_source_path,
+                metadata_path=settings.dem_metadata_path,
+            )
+
+            dem_repository.load()
+
+            app.state.dem_repository = dem_repository
+
+            logger.info("DEM repository ready")
+
+        except FileNotFoundError:
+
+            logger.warning(
+                "DEM data files are missing. "
+                "Elevation API is unavailable."
+            )
+
+        # ==========================
+        # Elevation Service
+        # ==========================
+
+        if (
+            app.state.dem_repository is not None
+            and vertical_converter is not None
+        ):
+
+            app.state.elevation_service = ElevationService(
+                repository=app.state.dem_repository,
+                vertical_converter=vertical_converter,
+            )
+
+            logger.info("Elevation service ready")
+
+        else:
+
+            logger.warning(
+                "Observer elevation dependencies "
+                "are unavailable."
+            )
+
+        # ==========================
+        # Celestial Visibility
         # ==========================
 
         if (
             app.state.visibility_service is not None
             and app.state.astronomy_service is not None
+            and vertical_converter is not None
         ):
 
-            logger.info(
-                "Initializing celestial visibility service"
+            app.state.celestial_visibility_service = (
+                CelestialVisibilityService(
+                    astronomy_service=(
+                        app.state.astronomy_service
+                    ),
+                    visibility_service=(
+                        app.state.visibility_service
+                    ),
+                    vertical_converter=vertical_converter,
+                )
             )
 
-            try:
-
-                geoid_repository = GeoidRepository(
-                    grid_path=settings.geoid_grid_path,
-                    metadata_path=settings.geoid_metadata_path,
-                )
-
-                geoid_repository.load()
-
-                vertical_converter = (
-                    VerticalDatumConverter(
-                        geoid_repository
-                    )
-                )
-
-                app.state.celestial_visibility_service = (
-                    CelestialVisibilityService(
-                        astronomy_service=(
-                            app.state.astronomy_service
-                        ),
-                        visibility_service=(
-                            app.state.visibility_service
-                        ),
-                        vertical_converter=vertical_converter,
-                    )
-                )
-
-                logger.info(
-                    "Celestial visibility service ready"
-                )
-
-            except FileNotFoundError:
-
-                logger.warning(
-                    "Geoid data files are missing. "
-                    "Celestial visibility API is unavailable."
-                )
-
-            except Exception:
-
-                logger.exception(
-                    "Celestial visibility initialization failed"
-                )
-
-                raise
+            logger.info(
+                "Celestial visibility service ready"
+            )
 
         else:
 
@@ -233,9 +234,19 @@ async def lifespan(app: FastAPI):
 
         yield
 
+    except Exception:
+
+        logger.exception(
+            "PhotoCycle backend lifespan failed"
+        )
+
+        raise
+
     finally:
 
         app.state.celestial_visibility_service = None
+        app.state.elevation_service = None
+        app.state.dem_repository = None
         app.state.visibility_service = None
         app.state.astronomy_service = None
 
@@ -260,10 +271,9 @@ app = FastAPI(
 
 
 app.include_router(visibility_router)
-
 app.include_router(astronomy_router)
-
 app.include_router(celestial_visibility_router)
+app.include_router(elevation_router)
 
 
 @app.get("/api/health")

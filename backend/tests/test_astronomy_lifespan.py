@@ -38,6 +38,9 @@ def astronomy_app(
         geoid_metadata_path=(
             tmp_path / "geoid.json"
         ),
+        dem_path=tmp_path / "yokohama_dem.tif",
+        dem_source_path=tmp_path / "yokohama_dem_source.tif",
+        dem_metadata_path=tmp_path / "dem.json",
     )
 
     info = EphemerisInfo(

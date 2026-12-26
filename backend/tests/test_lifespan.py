@@ -33,6 +33,11 @@ def configured_app(
         building_report_path=report_path,
         ephemeris_path=tmp_path / "de440s.bsp",
         astronomy_metadata_path=tmp_path / "astronomy.json",
+        geoid_grid_path=tmp_path / "jp_gsi_gsigeo2011.tif",
+        geoid_metadata_path=tmp_path / "geoid.json",
+        dem_path=tmp_path / "yokohama_dem.tif",
+        dem_source_path=tmp_path / "yokohama_dem_source.tif",
+        dem_metadata_path=tmp_path / "dem.json",
     )
 
     monkeypatch.setattr(

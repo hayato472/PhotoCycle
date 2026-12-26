@@ -70,6 +70,11 @@ def astronomy_client(tmp_path_factory):
         astronomy_metadata_path=(
             actual_settings.astronomy_metadata_path
         ),
+        geoid_grid_path=(temporary_dir / 'missing_mesh.npz').parent / 'jp_gsi_gsigeo2011.tif',
+        geoid_metadata_path=(temporary_dir / 'missing_mesh.npz').parent / 'geoid.json',
+        dem_path=(temporary_dir / 'missing_mesh.npz').parent / 'yokohama_dem.tif',
+        dem_source_path=(temporary_dir / 'missing_mesh.npz').parent / 'yokohama_dem_source.tif',
+        dem_metadata_path=(temporary_dir / 'missing_mesh.npz').parent / 'dem.json',
     )
 
     with pytest.MonkeyPatch.context() as monkeypatch:
@@ -812,6 +817,11 @@ def test_real_repository_shutdown(
         astronomy_metadata_path=(
             actual_settings.astronomy_metadata_path
         ),
+        geoid_grid_path=(tmp_path / 'missing.npz').parent / 'jp_gsi_gsigeo2011.tif',
+        geoid_metadata_path=(tmp_path / 'missing.npz').parent / 'geoid.json',
+        dem_path=(tmp_path / 'missing.npz').parent / 'yokohama_dem.tif',
+        dem_source_path=(tmp_path / 'missing.npz').parent / 'yokohama_dem_source.tif',
+        dem_metadata_path=(tmp_path / 'missing.npz').parent / 'dem.json',
     )
 
     monkeypatch.setattr(

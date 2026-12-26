@@ -1,0 +1,797 @@
+{
+  "dataset": "Yokohama merged GSI DEM",
+  "provider": "Geospatial Information Authority of Japan",
+  "source_documentation": "https://maps.gsi.go.jp/development/demtile.html",
+  "created_at_utc": "2026-12-26T17:04:11.699533+00:00",
+  "downloaded_at_utc": "2026-12-26T17:03:58.997026+00:00",
+  "horizontal_crs": "EPSG:3857",
+  "height_unit": "metre",
+  "vertical_reference": "orthometric",
+  "vertical_epoch_verified": false,
+  "target_zoom": 15,
+  "width": 1280,
+  "height": 1280,
+  "pixel_resolution_projected_m": 4.777314267823516,
+  "transform": [
+    4.777314267823516,
+    0.0,
+    15541788.087168317,
+    0.0,
+    -4.777314267823516,
+    4229107.900962232
+  ],
+  "nodata": -9999.0,
+  "total_pixels": 1638400,
+  "valid_pixels": 1127066,
+  "nodata_pixels": 511334,
+  "valid_percent": 68.7906494140625,
+  "min_elevation_m": -13.850000381469727,
+  "max_elevation_m": 52.790000915527344,
+  "mean_elevation_m": 8.181292533874512,
+  "source_pixel_counts": {
+    "dem5a": 1080379,
+    "dem5b": 0,
+    "dem5c": 0,
+    "dem": 46687
+  },
+  "source_codes": {
+    "0": "nodata",
+    "1": "dem5a",
+    "2": "dem5b",
+    "3": "dem5c",
+    "4": "dem"
+  },
+  "resampling": "nearest",
+  "files": {
+    "dem": {
+      "name": "yokohama_dem.tif",
+      "size_bytes": 1709488,
+      "sha256": "e853a76c9a71c65c7f513788a093af27ec736f90707e99f3a8f204044a6bf461"
+    },
+    "source": {
+      "name": "yokohama_dem_source.tif",
+      "size_bytes": 16704,
+      "sha256": "c93b44cf26518fbdcd1f8850833bdcac69554caaa94f8f9d6e42a5d6fc7b297c"
+    }
+  },
+  "source_tiles": [
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29092/12926.png",
+      "status": "downloaded",
+      "size_bytes": 82331,
+      "sha256": "81794f73b78c25749e252c2a5aecd10d4e3614305b2e7229b83250fa16b6763d"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29093/12926.png",
+      "status": "downloaded",
+      "size_bytes": 67127,
+      "sha256": "f372cbea15e223834132ffff1c57b5b5626498e1589989fa503cb3f1c3fa4d36"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29094/12926.png",
+      "status": "downloaded",
+      "size_bytes": 46874,
+      "sha256": "e17e52579f196084c2c6529ea81590a27aa016201167ba294a25aed30cdb006d"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29095/12926.png",
+      "status": "downloaded",
+      "size_bytes": 27817,
+      "sha256": "a39be4f86fb1dce892aeb99d7d6b7dcf4b69df404112961703b9ed765d3e627a"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29096/12926.png",
+      "status": "downloaded",
+      "size_bytes": 12085,
+      "sha256": "185b7787db57e1661132aa630efad5c8a7965cc1ca21ee9644dc4d836dec1940"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29092/12927.png",
+      "status": "downloaded",
+      "size_bytes": 61801,
+      "sha256": "9e4bbfb28015f522d9b4938eaba49a37c533617f109731c25d620835ee242031"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29093/12927.png",
+      "status": "downloaded",
+      "size_bytes": 52368,
+      "sha256": "217b0f0eeba1e7b281c4ad302f2a23d13ebc564719f1ef5d87d6df7cfa40a1c1"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29094/12927.png",
+      "status": "downloaded",
+      "size_bytes": 15319,
+      "sha256": "044184efa7000a3328a2b912ac8abbf5da61b008b2e9c8ad651d094361ad7e0e"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29095/12927.png",
+      "status": "downloaded",
+      "size_bytes": 15190,
+      "sha256": "b06ed9a90ab74b74c5dc2154943224792ab19d77741adceae71587eb0a25acac"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29096/12927.png",
+      "status": "downloaded",
+      "size_bytes": 2172,
+      "sha256": "aadf2fc239cb59e1a33aa85eb4b09288ec954a739f4000aa4f3c86e48f936b89"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29092/12928.png",
+      "status": "downloaded",
+      "size_bytes": 68677,
+      "sha256": "5e42351a8cf79eb33b02e4532b2d87a657e8cbe92061dd4f72609d376352a28d"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29093/12928.png",
+      "status": "downloaded",
+      "size_bytes": 62294,
+      "sha256": "7652e6d1c133cf1355a655cc9915cc335b5390b419d0906e7203723de13726e4"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29094/12928.png",
+      "status": "downloaded",
+      "size_bytes": 30237,
+      "sha256": "285c4d4617a09924f412d048378948fd6bb822332f931b2da62d81e4ca135ea7"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29095/12928.png",
+      "status": "downloaded",
+      "size_bytes": 3819,
+      "sha256": "259c89e14ed7f91e144b88c17772a9c31a129118976072c4fa14cfc94b1a3a53"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29096/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29092/12929.png",
+      "status": "downloaded",
+      "size_bytes": 86096,
+      "sha256": "e54f6c044cf904faa0dfbe58e9f773981c9c9111bae0d289cdd0782c91e4de07"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29093/12929.png",
+      "status": "downloaded",
+      "size_bytes": 68841,
+      "sha256": "9b104a31aa80109a748f250807ee2f308604c8eed59be383d2f6c5b582c8f95d"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29094/12929.png",
+      "status": "downloaded",
+      "size_bytes": 54059,
+      "sha256": "3f6b3b84b74a4d1a32a788fba3381a53e25d11ddf4811793c0c98feb468ecdfa"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29095/12929.png",
+      "status": "downloaded",
+      "size_bytes": 31880,
+      "sha256": "1e7bb92b03a02367f53e92e1b6683d634b92f85f2377a8d125c2d1d984c1347d"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29096/12929.png",
+      "status": "downloaded",
+      "size_bytes": 21615,
+      "sha256": "70c22002f1bc39623cb686f6d5617b725e8b079c1d0e9ce76bbe51ad9358ef19"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29092/12930.png",
+      "status": "downloaded",
+      "size_bytes": 67119,
+      "sha256": "9a8eafa84a786a260e826b3d662179cb1f0e32ed8018d9608a2dd979a8f9ec55"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29093/12930.png",
+      "status": "downloaded",
+      "size_bytes": 61306,
+      "sha256": "94dfaa0ca2d3b0a35ddcb88e8d1199e3685a024f157818c24d0a529d0c4dd3fd"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29094/12930.png",
+      "status": "downloaded",
+      "size_bytes": 72952,
+      "sha256": "bdc6c884a505556c5725ffda5db53daccc75b4a151e4f0041b31f00b2089ebf1"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29095/12930.png",
+      "status": "downloaded",
+      "size_bytes": 81544,
+      "sha256": "a6bed523a9afaeed04136dd096a163deffcacebecb5b44d9d393cbbb8bbc16ef"
+    },
+    {
+      "source": "dem5a",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/15/29096/12930.png",
+      "status": "downloaded",
+      "size_bytes": 56979,
+      "sha256": "89ec3ea2d73b349d0d399d83c1b0861fed9d24f0e8443ff81092e6adbb3a3565"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29092/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29093/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29094/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29095/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29096/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29092/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29093/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29094/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29095/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29096/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29092/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29093/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29094/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29095/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29096/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29092/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29093/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29094/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29095/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29096/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29092/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29093/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29094/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29095/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5b",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/29096/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29092/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29093/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29094/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29095/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12926,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29096/12926.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29092/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29093/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29094/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29095/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12927,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29096/12927.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29092/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29093/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29094/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29095/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12928,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29096/12928.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29092/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29093/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29094/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29095/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12929,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29096/12929.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29092,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29092/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29093,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29093/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29094,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29094/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29095,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29095/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem5c",
+      "zoom": 15,
+      "x": 29096,
+      "y": 12930,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5c_png/15/29096/12930.png",
+      "status": "not_found"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14546,
+      "y": 6463,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14546/6463.png",
+      "status": "downloaded",
+      "size_bytes": 54478,
+      "sha256": "dd731225731e2deb2e88a22288041e24de116b00fb432fd1b0c1ac1d213a4eb3"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14547,
+      "y": 6463,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14547/6463.png",
+      "status": "downloaded",
+      "size_bytes": 21861,
+      "sha256": "fa51469db178b4a65adf22720143a11bdd37bd4b674d480e3ef8c467ce0e16c4"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14548,
+      "y": 6463,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14548/6463.png",
+      "status": "downloaded",
+      "size_bytes": 12713,
+      "sha256": "3ccb4413bf87f68b4b638b2b10fc5802df6a84d7aa34d89641b46497f72b52bc"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14546,
+      "y": 6464,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14546/6464.png",
+      "status": "downloaded",
+      "size_bytes": 56506,
+      "sha256": "f21450d9017400c20cf38d1984b63b577bc2fdaa4d9acb24fe52301f7c58d6a5"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14547,
+      "y": 6464,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14547/6464.png",
+      "status": "downloaded",
+      "size_bytes": 22136,
+      "sha256": "52f3f06e8dfa5390b1a04ebaf027a563b48a69f9c8af304b304e2a60c74e850e"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14548,
+      "y": 6464,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14548/6464.png",
+      "status": "downloaded",
+      "size_bytes": 13117,
+      "sha256": "35265dfab81b9d295d4ccc35575c6239cc5e3002a4f19d8898b484f8edf816b4"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14546,
+      "y": 6465,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14546/6465.png",
+      "status": "downloaded",
+      "size_bytes": 59471,
+      "sha256": "b93dc7ddc172f2b6106e32cc6426f5cc8595c755c5b64db4fd05af796d74ae37"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14547,
+      "y": 6465,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14547/6465.png",
+      "status": "downloaded",
+      "size_bytes": 78407,
+      "sha256": "6ceb7ac545da41a23242d74c5878136fc0c482ae8c99628909d04b752a535bbc"
+    },
+    {
+      "source": "dem",
+      "zoom": 14,
+      "x": 14548,
+      "y": 6465,
+      "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14548/6465.png",
+      "status": "downloaded",
+      "size_bytes": 44728,
+      "sha256": "a814adee86bbf6ad8685168fc049f1b2f795377ee995824c378a0c490f14b234"
+    }
+  ]
+}
