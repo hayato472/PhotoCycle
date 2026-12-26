@@ -537,6 +537,8 @@ def api_client(tmp_path_factory):
         dem_path=(directory / 'mesh.npz').parent / 'yokohama_dem.tif',
         dem_source_path=(directory / 'mesh.npz').parent / 'yokohama_dem_source.tif',
         dem_metadata_path=(directory / 'mesh.npz').parent / 'dem.json',
+        candidate_path=(directory / 'mesh.npz').parent / 'shooting_candidates.parquet',
+        candidate_metadata_path=(directory / 'mesh.npz').parent / 'candidates.json',
     )
 
     with pytest.MonkeyPatch.context() as patch:

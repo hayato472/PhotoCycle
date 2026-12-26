@@ -75,6 +75,8 @@ def astronomy_client(tmp_path_factory):
         dem_path=(temporary_dir / 'missing_mesh.npz').parent / 'yokohama_dem.tif',
         dem_source_path=(temporary_dir / 'missing_mesh.npz').parent / 'yokohama_dem_source.tif',
         dem_metadata_path=(temporary_dir / 'missing_mesh.npz').parent / 'dem.json',
+        candidate_path=(temporary_dir / 'missing_mesh.npz').parent / 'shooting_candidates.parquet',
+        candidate_metadata_path=(temporary_dir / 'missing_mesh.npz').parent / 'candidates.json',
     )
 
     with pytest.MonkeyPatch.context() as monkeypatch:
@@ -822,6 +824,8 @@ def test_real_repository_shutdown(
         dem_path=(tmp_path / 'missing.npz').parent / 'yokohama_dem.tif',
         dem_source_path=(tmp_path / 'missing.npz').parent / 'yokohama_dem_source.tif',
         dem_metadata_path=(tmp_path / 'missing.npz').parent / 'dem.json',
+        candidate_path=(tmp_path / 'missing.npz').parent / 'shooting_candidates.parquet',
+        candidate_metadata_path=(tmp_path / 'missing.npz').parent / 'candidates.json',
     )
 
     monkeypatch.setattr(

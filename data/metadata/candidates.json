@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-12-26T17:38:08.347207+00:00",
+  "candidate_count": 6692,
+  "generated_count": 9357,
+  "projected_crs": "EPSG:6677",
+  "path_spacing_m": 20.0,
+  "area_spacing_m": 25.0,
+  "minimum_distance_m": 10.0,
+  "eye_height_m": 1.5,
+  "source_exclusions": {
+    "unsuitable_highway": 705,
+    "restricted_access": 23,
+    "non_ground_level": 107,
+    "crossing": 746,
+    "bridge": 272,
+    "covered": 62,
+    "tunnel": 109,
+    "ford": 1,
+    "indoor": 5,
+    "unverified_garden": 156,
+    "opening_hours": 1,
+    "attraction": 17
+  },
+  "obstacle_exclusions": {
+    "building": 858,
+    "water": 15,
+    "restricted_area": 0
+  },
+  "elevation_exclusions": {
+    "mixed_source": 107,
+    "no_data": 30
+  },
+  "duplicate_exclusions": 1655,
+  "categories": {
+    "footway": 5973,
+    "park": 530,
+    "pedestrian_area": 169,
+    "recreation_ground": 14,
+    "viewpoint": 5,
+    "square": 1
+  },
+  "sources": [
+    "OpenStreetMap",
+    "PLATEAU",
+    "GSI DEM",
+    "GSIGEO2011"
+  ],
+  "access_verified": false,
+  "vertical_epoch_verified": false,
+  "file": "shooting_candidates.parquet",
+  "size_bytes": 707570,
+  "sha256": "1f9dc1ad39ae37aa4e21760b4477f677fd7b11f8a39aa3672646eef161267737"
+}
