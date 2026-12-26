@@ -111,6 +111,22 @@ class Settings(BaseSettings):
     def dem_metadata_path(self) -> Path:
         return self.resolved_data_dir / "metadata" / "dem.json"
 
+
+    # Shooting Candidates
+
+    @property
+    def candidate_data_dir(self) -> Path:
+        return self.resolved_data_dir / "processed" / "candidates"
+
+    @property
+    def candidate_path(self) -> Path:
+        return self.candidate_data_dir / "shooting_candidates.parquet"
+
+    @property
+    def candidate_metadata_path(self) -> Path:
+        return self.resolved_data_dir / "metadata" / "candidates.json"
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()

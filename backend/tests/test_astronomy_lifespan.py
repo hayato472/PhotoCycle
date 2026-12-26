@@ -41,6 +41,8 @@ def astronomy_app(
         dem_path=tmp_path / "yokohama_dem.tif",
         dem_source_path=tmp_path / "yokohama_dem_source.tif",
         dem_metadata_path=tmp_path / "dem.json",
+        candidate_path=(mesh_path).parent / 'shooting_candidates.parquet',
+        candidate_metadata_path=(mesh_path).parent / 'candidates.json',
     )
 
     info = EphemerisInfo(

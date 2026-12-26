@@ -10,6 +10,9 @@ from src.repository.building_repository import BuildingRepository
 from src.repository.ephemeris_repository import EphemerisRepository
 from src.repository.geoid_repository import GeoidRepository
 from src.repository.dem_repository import DEMRepository
+from src.repository.candidate_repository import CandidateRepository
+from src.service.candidate_service import CandidateService
+from src.controller.candidate_controller import router as candidate_router
 
 from src.algorithm.raycasting import RaycastingEngine
 
@@ -49,6 +52,8 @@ async def lifespan(app: FastAPI):
     app.state.celestial_visibility_service = None
     app.state.dem_repository = None
     app.state.elevation_service = None
+
+    app.state.candidate_service = None
 
     ephemeris_repository = None
     vertical_converter = None
@@ -228,6 +233,33 @@ async def lifespan(app: FastAPI):
                 "are unavailable."
             )
 
+        # ==========================
+        # Shooting Candidates
+        # ==========================
+
+        try:
+            candidate_repository = CandidateRepository(
+                candidate_path=settings.candidate_path,
+                metadata_path=settings.candidate_metadata_path,
+            )
+
+            candidate_repository.load()
+
+            app.state.candidate_service = CandidateService(
+                candidate_repository
+            )
+
+            logger.info(
+                "Candidate service ready. Candidates: %d",
+                candidate_repository.count,
+            )
+
+        except FileNotFoundError:
+            logger.warning(
+                "Candidate data files are missing. "
+                "Candidate API is unavailable."
+            )
+
         logger.info(
             "PhotoCycle backend initialization completed"
         )
@@ -243,6 +275,8 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
+
+        app.state.candidate_service = None
 
         app.state.celestial_visibility_service = None
         app.state.elevation_service = None
@@ -274,6 +308,7 @@ app.include_router(visibility_router)
 app.include_router(astronomy_router)
 app.include_router(celestial_visibility_router)
 app.include_router(elevation_router)
+app.include_router(candidate_router)
 
 
 @app.get("/api/health")
