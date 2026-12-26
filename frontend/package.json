@@ -4,7 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "setup:cesium": "node scripts/setup-cesium.mjs",
+    "postinstall": "npm run setup:cesium",
     "dev": "vite",
+    "prebuild": "npm run setup:cesium",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
