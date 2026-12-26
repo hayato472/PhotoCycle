@@ -32,6 +32,12 @@ def astronomy_app(
         astronomy_metadata_path=(
             tmp_path / "astronomy.json"
         ),
+        geoid_grid_path=(
+            tmp_path / "jp_gsi_gsigeo2011.tif"
+        ),
+        geoid_metadata_path=(
+            tmp_path / "geoid.json"
+        ),
     )
 
     info = EphemerisInfo(

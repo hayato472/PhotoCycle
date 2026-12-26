@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pydantic_settings import (
     BaseSettings,
-    SettingsConfigDict
+    SettingsConfigDict,
 )
 
 
@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
-        extra="ignore"
+        extra="ignore",
     )
 
     app_name: str = "PhotoCycle API"
@@ -33,6 +33,42 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT_DIR / "data"
 
     @property
+    def resolved_data_dir(self) -> Path:
+
+        if self.data_dir.is_absolute():
+            return self.data_dir.resolve()
+
+        return (
+            BACKEND_DIR / self.data_dir
+        ).resolve()
+
+    # PLATEAU
+
+    @property
+    def building_data_dir(self) -> Path:
+        return (
+            self.resolved_data_dir
+            / "processed"
+            / "buildings"
+        )
+
+    @property
+    def building_mesh_path(self) -> Path:
+        return (
+            self.building_data_dir
+            / "yokohama_hybrid_mesh.npz"
+        )
+
+    @property
+    def building_report_path(self) -> Path:
+        return (
+            self.building_data_dir
+            / "yokohama_hybrid_report.json"
+        )
+
+    # Astronomy
+
+    @property
     def astronomy_data_dir(self) -> Path:
         return self.resolved_data_dir / "raw" / "astronomy"
 
@@ -43,43 +79,22 @@ class Settings(BaseSettings):
     @property
     def astronomy_metadata_path(self) -> Path:
         return self.resolved_data_dir / "metadata" / "astronomy.json"
-    @property
-    def resolved_data_dir(self) -> Path:
 
-        if self.data_dir.is_absolute():
-            return self.data_dir.resolve()
-
-        return (
-            BACKEND_DIR / self.data_dir
-        ).resolve()
+    # Geoid
 
     @property
-    def building_data_dir(self) -> Path:
-
-        return (
-            self.resolved_data_dir
-            / "processed"
-            / "buildings"
-        )
+    def geoid_data_dir(self) -> Path:
+        return self.resolved_data_dir / "raw" / "geoid"
 
     @property
-    def building_mesh_path(self) -> Path:
-
-        return (
-            self.building_data_dir
-            / "yokohama_hybrid_mesh.npz"
-        )
+    def geoid_grid_path(self) -> Path:
+        return self.geoid_data_dir / "jp_gsi_gsigeo2011.tif"
 
     @property
-    def building_report_path(self) -> Path:
-
-        return (
-            self.building_data_dir
-            / "yokohama_hybrid_report.json"
-        )
+    def geoid_metadata_path(self) -> Path:
+        return self.resolved_data_dir / "metadata" / "geoid.json"
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-
     return Settings()

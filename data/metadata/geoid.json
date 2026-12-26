@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-25T10:09:30.815002+00:00",
+  "dataset": {
+    "name": "GSIGEO2011",
+    "version": "2.1",
+    "source_filename": "gsigeo2011_ver2_1.asc",
+    "provider": "Geospatial Information Authority of Japan",
+    "distributor": "OSGeo PROJ-data",
+    "download_url": "https://cdn.proj.org/jp_gsi_gsigeo2011.tif",
+    "source_url": "https://fgd.gsi.go.jp/download/geoid.php",
+    "documentation_url": "https://raw.githubusercontent.com/OSGeo/PROJ-data/master/jp_gsi/jp_gsi_README.txt"
+  },
+  "license": {
+    "identifier": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "gsi_approval_number": "R 2JHs 501",
+    "attribution": "Derived from work by the Geospatial Information Authority of Japan. CC-BY 4.0. Distributed by OSGeo PROJ-data."
+  },
+  "file": {
+    "filename": "jp_gsi_gsigeo2011.tif",
+    "relative_path": "data/raw/geoid/jp_gsi_gsigeo2011.tif",
+    "size_bytes": 428043,
+    "sha256": "1b17b754224e1a7ffc8e281591bb33840832b2a04876c51ce50959181b4102e5"
+  },
+  "coordinate_reference_systems": {
+    "ellipsoid": "GRS80",
+    "geographic_3d": "EPSG:6667",
+    "geographic_2d": "EPSG:6668",
+    "vertical": "EPSG:6695",
+    "compound": "EPSG:6697"
+  },
+  "height_conversion": {
+    "geoid_height_symbol": "N",
+    "ellipsoid_height_symbol": "h",
+    "orthometric_height_symbol": "H",
+    "ellipsoid_to_orthometric": "H = h - N",
+    "orthometric_to_ellipsoid": "h = H + N",
+    "unit": "metre",
+    "interpolation": "bilinear",
+    "pixel_registration": "point",
+    "missing_neighbor_policy": "reject"
+  },
+  "model_accuracy": {
+    "reported_standard_deviation_m": 0.018,
+    "description": "Reported standard deviation at GNSS/leveling sites. Numerical validation errors are not absolute survey accuracy."
+  },
+  "grid": {
+    "driver": "GTiff",
+    "crs": "EPSG:6667",
+    "width": 1201,
+    "height": 1800,
+    "band_count": 1,
+    "dtype": "float32",
+    "nodata": -32768.0,
+    "resolution_deg": {
+      "longitude": 0.025,
+      "latitude": 0.0166666666667
+    },
+    "bounds": {
+      "west": 119.9875,
+      "south": 20.0083331666667,
+      "east": 150.0125,
+      "north": 50.0083331667267
+    },
+    "statistics": {
+      "total_cells": 2161800,
+      "valid_cells": 162782,
+      "invalid_cells": 1999018,
+      "valid_ratio": 0.07529928763067814,
+      "minimum_m": 16.47949981689453,
+      "maximum_m": 50.83620071411133,
+      "mean_m": 34.96540576395683
+    },
+    "target_inside_bounds": true,
+    "metadata": {
+      "TIFFTAG_IMAGEDESCRIPTION": "JDG2011 (EPSG:6667) to JGD2011 (vertical) height (EPSG:6695). Converted from gsigeo2011_ver2_1.asc",
+      "TIFFTAG_DATETIME": "2020:10:28 00:00:00",
+      "TIFFTAG_COPYRIGHT": "Derived from work by the Geospatial Information Authority of Japan. CC-BY 4.0",
+      "area_of_use": "Japan - onshore mainland",
+      "target_crs_epsg_code": "6695",
+      "TYPE": "VERTICAL_OFFSET_GEOGRAPHIC_TO_VERTICAL",
+      "AREA_OR_POINT": "Point"
+    },
+    "band_metadata": {},
+    "band_description": "geoid_undulation",
+    "band_unit": "metre"
+  },
+  "target_area": {
+    "name": "Yokohama",
+    "south": 35.44,
+    "north": 35.47,
+    "west": 139.62,
+    "east": 139.66
+  },
+  "validation": {
+    "passed": true,
+    "reference_tolerance_m": 0.001,
+    "interpolation_tolerance_m": 0.001,
+    "roundtrip_tolerance_m": 1e-06,
+    "reference_validation": {
+      "passed": true,
+      "points": [
+        {
+          "latitude": 34.29,
+          "longitude": 135.63,
+          "reference_m": 39.8601,
+          "proj_m": 39.86012223939581,
+          "numpy_m": 39.86012223939579,
+          "proj_error_mm": 0.022239395804035667,
+          "numpy_error_mm": 0.022239395789824812,
+          "interpolation_difference_mm": -1.4210854715202004e-11
+        },
+        {
+          "latitude": 36.103,
+          "longitude": 140.087,
+          "reference_m": 40.1817,
+          "proj_m": 40.18174795932059,
+          "numpy_m": 40.181747959320546,
+          "proj_error_mm": 0.04795932058954122,
+          "numpy_error_mm": 0.04795932054690866,
+          "interpolation_difference_mm": -4.263256414560601e-11
+        },
+        {
+          "latitude": 43.217,
+          "longitude": 143.129,
+          "reference_m": 30.6389,
+          "proj_m": 30.63886937766736,
+          "numpy_m": 30.638869377667383,
+          "proj_error_mm": -0.030622332641172534,
+          "numpy_error_mm": -0.030622332616303538,
+          "interpolation_difference_mm": 2.4868995751603507e-11
+        },
+        {
+          "latitude": 38.675,
+          "longitude": 139.886,
+          "reference_m": 40.1281,
+          "proj_m": 40.12809113270653,
+          "numpy_m": 40.12809113270651,
+          "proj_error_mm": -0.008867293473713289,
+          "numpy_error_mm": -0.008867293495029571,
+          "interpolation_difference_mm": -2.1316282072803006e-11
+        },
+        {
+          "latitude": 36.344,
+          "longitude": 137.654,
+          "reference_m": 42.8956,
+          "proj_m": 42.89564826617421,
+          "numpy_m": 42.89564826617419,
+          "proj_error_mm": 0.048266174211164525,
+          "numpy_error_mm": 0.04826617418984824,
+          "interpolation_difference_mm": -2.1316282072803006e-11
+        },
+        {
+          "latitude": 33.179,
+          "longitude": 130.063,
+          "reference_m": 32.3036,
+          "proj_m": 32.30355867115493,
+          "numpy_m": 32.30355867115493,
+          "proj_error_mm": -0.041328845071575415,
+          "numpy_error_mm": -0.041328845071575415,
+          "interpolation_difference_mm": 0.0
+        },
+        {
+          "latitude": 39.801,
+          "longitude": 141.322,
+          "reference_m": 41.8862,
+          "proj_m": 41.88620183598472,
+          "numpy_m": 41.88620183598469,
+          "proj_error_mm": 0.0018359847189231004,
+          "numpy_error_mm": 0.001835984690501391,
+          "interpolation_difference_mm": -2.8421709430404007e-11
+        }
+      ],
+      "proj_statistics": {
+        "count": 7,
+        "max_absolute_error_m": 4.8266174211164525e-05,
+        "mae_m": 2.873133521573225e-05,
+        "rmse_m": 3.349224036974922e-05
+      },
+      "numpy_statistics": {
+        "count": 7,
+        "max_absolute_error_m": 4.826617418984824e-05,
+        "mae_m": 2.8731335199998803e-05,
+        "rmse_m": 3.349224035262698e-05
+      },
+      "interpolation_statistics": {
+        "count": 7,
+        "max_absolute_error_m": 4.263256414560601e-14,
+        "mae_m": 2.1823812598345936e-14,
+        "rmse_m": 2.4941394727927377e-14
+      }
+    },
+    "target_area_validation": {
+      "passed": true,
+      "sample_count": 1681,
+      "valid_points": 1681,
+      "invalid_points": 0,
+      "valid_ratio": 1.0,
+      "geoid_statistics": {
+        "minimum_m": 36.18235579021177,
+        "maximum_m": 36.43970518316621,
+        "mean_m": 36.30697896080502,
+        "range_m": 0.25734939295443837
+      },
+      "interpolation_statistics": {
+        "count": 1681,
+        "max_absolute_error_m": 1.8474111129762605e-13,
+        "mae_m": 6.83828695962338e-14,
+        "rmse_m": 8.220524656967018e-14
+      },
+      "invalid_point_examples": []
+    },
+    "roundtrip_validation": {
+      "passed": true,
+      "location_count": 4,
+      "height_count": 8,
+      "statistics": {
+        "count": 32,
+        "max_absolute_error_m": 1.7053025658242404e-13,
+        "mae_m": 3.699818229563334e-14,
+        "rmse_m": 7.38281198717252e-14
+      },
+      "formula_statistics": {
+        "count": 32,
+        "max_absolute_error_m": 1.7053025658242404e-13,
+        "mae_m": 6.88338275267597e-14,
+        "rmse_m": 8.234712102605541e-14
+      }
+    },
+    "yokohama_examples": [
+      {
+        "name": "Landmark Tower reference",
+        "latitude": 35.4549,
+        "longitude": 139.6314,
+        "geoid_height_m": 36.353184987086166,
+        "example_orthometric_height_m": 10.0,
+        "example_ellipsoid_height_m": 46.353184987086166
+      },
+      {
+        "name": "Local coordinate origin",
+        "latitude": 35.455,
+        "longitude": 139.635,
+        "geoid_height_m": 36.33322279731531,
+        "example_orthometric_height_m": 10.0,
+        "example_ellipsoid_height_m": 46.33322279731531
+      },
+      {
+        "name": "Target southwest",
+        "latitude": 35.44,
+        "longitude": 139.62,
+        "geoid_height_m": 36.404275806690535,
+        "example_orthometric_height_m": 10.0,
+        "example_ellipsoid_height_m": 46.404275806690684
+      },
+      {
+        "name": "Target northeast",
+        "latitude": 35.47,
+        "longitude": 139.66,
+        "geoid_height_m": 36.21997193117821,
+        "example_orthometric_height_m": 10.0,
+        "example_ellipsoid_height_m": 46.21997193117821
+      }
+    ],
+    "network_enabled": false
+  },
+  "software": {
+    "python": "3.12.11",
+    "numpy": "2.5.5",
+    "pyproj": "3.8.0",
+    "proj": "9.8.1",
+    "rasterio": "1.5.2",
+    "gdal": "3.12.2"
+  },
+  "limitations": [
+    "Validation is based on finite reference and target-area samples.",
+    "Numerical agreement does not imply equivalent real-world survey accuracy.",
+    "The grid uses JGD2011 geographic coordinates and the GSIGEO2011 model.",
+    "Compatibility with other vertical datums must be assessed separately.",
+    "Ground elevation and observer height above ground are not provided."
+  ]
+}
