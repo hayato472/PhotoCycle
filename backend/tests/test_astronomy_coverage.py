@@ -539,6 +539,7 @@ def api_client(tmp_path_factory):
         dem_metadata_path=(directory / 'mesh.npz').parent / 'dem.json',
         candidate_path=(directory / 'mesh.npz').parent / 'shooting_candidates.parquet',
         candidate_metadata_path=(directory / 'mesh.npz').parent / 'candidates.json',
+        weather_api_base_url="https://api.open-meteo.com/v1",
     )
 
     with pytest.MonkeyPatch.context() as patch:

@@ -77,6 +77,7 @@ def astronomy_client(tmp_path_factory):
         dem_metadata_path=(temporary_dir / 'missing_mesh.npz').parent / 'dem.json',
         candidate_path=(temporary_dir / 'missing_mesh.npz').parent / 'shooting_candidates.parquet',
         candidate_metadata_path=(temporary_dir / 'missing_mesh.npz').parent / 'candidates.json',
+        weather_api_base_url="https://api.open-meteo.com/v1",
     )
 
     with pytest.MonkeyPatch.context() as monkeypatch:
@@ -826,6 +827,7 @@ def test_real_repository_shutdown(
         dem_metadata_path=(tmp_path / 'missing.npz').parent / 'dem.json',
         candidate_path=(tmp_path / 'missing.npz').parent / 'shooting_candidates.parquet',
         candidate_metadata_path=(tmp_path / 'missing.npz').parent / 'candidates.json',
+        weather_api_base_url="https://api.open-meteo.com/v1",
     )
 
     monkeypatch.setattr(

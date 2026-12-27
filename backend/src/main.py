@@ -12,6 +12,9 @@ from src.repository.geoid_repository import GeoidRepository
 from src.repository.dem_repository import DEMRepository
 from src.repository.candidate_repository import CandidateRepository
 from src.service.candidate_service import CandidateService
+from src.client.open_meteo_client import OpenMeteoClient
+from src.service.weather_service import WeatherService
+from src.controller.weather_controller import router as weather_router
 from src.controller.candidate_controller import router as candidate_router
 
 from src.algorithm.raycasting import RaycastingEngine
@@ -54,6 +57,7 @@ async def lifespan(app: FastAPI):
     app.state.elevation_service = None
 
     app.state.candidate_service = None
+    app.state.weather_service = None
 
     ephemeris_repository = None
     vertical_converter = None
@@ -260,6 +264,18 @@ async def lifespan(app: FastAPI):
                 "Candidate API is unavailable."
             )
 
+        # Weather service (lazy external API access)
+
+        weather_client = OpenMeteoClient(
+            base_url=settings.weather_api_base_url,
+        )
+
+        app.state.weather_service = WeatherService(
+            client=weather_client,
+        )
+
+        logger.info("Weather service configured")
+
         logger.info(
             "PhotoCycle backend initialization completed"
         )
@@ -275,6 +291,10 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
+
+        if app.state.weather_service is not None:
+            app.state.weather_service.close()
+            app.state.weather_service = None
 
         app.state.candidate_service = None
 
@@ -309,6 +329,7 @@ app.include_router(astronomy_router)
 app.include_router(celestial_visibility_router)
 app.include_router(elevation_router)
 app.include_router(candidate_router)
+app.include_router(weather_router)
 
 
 @app.get("/api/health")
