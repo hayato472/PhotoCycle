@@ -2,11 +2,12 @@
 .shooting-preview-3d {
   position: relative;
   width: 100%;
-  height: clamp(300px, 55vw, 520px);
+  aspect-ratio: 16 / 10;
   overflow: hidden;
   background: #101820;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  isolation: isolate;
 }
 
 .shooting-preview-3d-canvas {
@@ -14,6 +15,9 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
 }
 
 .shooting-preview-3d-canvas .cesium-viewer,
@@ -21,49 +25,115 @@
 .shooting-preview-3d-canvas canvas {
   width: 100%;
   height: 100%;
+  touch-action: none;
+}
+
+.shooting-preview-3d-canvas canvas {
+  display: block;
+  cursor: grab;
+}
+
+.shooting-preview-3d-canvas canvas:active {
+  cursor: grabbing;
 }
 
 .shooting-preview-3d-canvas .cesium-viewer-toolbar,
 .shooting-preview-3d-canvas .cesium-viewer-animationContainer,
-.shooting-preview-3d-canvas .cesium-viewer-timelineContainer,
-.shooting-preview-3d-canvas .cesium-viewer-bottom {
+.shooting-preview-3d-canvas .cesium-viewer-timelineContainer {
   display: none !important;
 }
+
+/* 固定撮影枠 */
+
+.shooting-viewfinder {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+
+  pointer-events: none;
+}
+
+/* 三分割線 */
+
+.shooting-grid-v,
+.shooting-grid-h {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.42);
+  pointer-events: none;
+}
+
+.shooting-grid-v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.shooting-grid-v.first {
+  left: 33.333%;
+}
+
+.shooting-grid-v.second {
+  left: 66.666%;
+}
+
+.shooting-grid-h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.shooting-grid-h.first {
+  top: 33.333%;
+}
+
+.shooting-grid-h.second {
+  top: 66.666%;
+}
+
+/* 読み込み中・エラー表示 */
 
 .shooting-preview-overlay,
 .shooting-preview-error {
   position: absolute;
   z-index: 5;
   inset: 0;
+
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+
   gap: 12px;
   padding: 20px;
+
   text-align: center;
-  background: rgba(16,24,32,0.9);
-  color: #F2F0ED;
+
+  background: rgba(16, 24, 32, 0.92);
+  color: #f2f0ed;
 }
 
-.shooting-preview-overlay span,
-.shooting-preview-error small {
-  color: #AEB6C1;
-  font-size: 12px;
+.shooting-preview-overlay strong {
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .shooting-preview-error p {
-  color: #F1B4B4;
+  color: #f1b4b4;
   font-size: 13px;
   line-height: 1.6;
 }
 
 .shooting-preview-spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid rgba(255,255,255,0.2);
-  border-top-color: #B2A5CA;
+  width: 28px;
+  height: 28px;
+
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #b2a5ca;
   border-radius: 50%;
+
   animation: shooting-preview-spin 0.8s linear infinite;
 }
 
@@ -73,45 +143,8 @@
   }
 }
 
-.shooting-preview-label {
-  position: absolute;
-  z-index: 4;
-  top: 14px;
-  left: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 13px;
-  color: white;
-  background: rgba(16,24,32,0.82);
-  border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 9px;
-  backdrop-filter: blur(10px);
-}
-
-.shooting-preview-label span {
-  color: #B2A5CA;
-  font-size: 9px;
-  letter-spacing: 1.5px;
-}
-
-.shooting-preview-label strong {
-  font-size: 14px;
-}
-
-.shooting-preview-label small {
-  color: #AEB6C1;
-  font-size: 9px;
-}
-
-.shooting-preview-disclaimer {
-  position: absolute;
-  z-index: 4;
-  bottom: 12px;
-  right: 12px;
-  padding: 6px 9px;
-  color: #D3D7DF;
-  background: rgba(16,24,32,0.8);
-  border-radius: 6px;
-  font-size: 10px;
+@media (prefers-reduced-motion: reduce) {
+  .shooting-preview-spinner {
+    animation-duration: 2s;
+  }
 }

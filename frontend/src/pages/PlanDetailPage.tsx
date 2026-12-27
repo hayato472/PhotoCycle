@@ -19,6 +19,10 @@ const ShootingPreview3D = lazy(
   () => import("../components/ShootingPreview3D")
 );
 
+const SceneryThumbnailGenerator = lazy(
+  () => import("../components/SceneryThumbnailGenerator")
+);
+
 export default function PlanDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -26,6 +30,12 @@ export default function PlanDetailPage() {
 
   const [expandedStopId, setExpandedStopId] =
     useState<string | null>(null);
+
+  const [sceneryImages, setSceneryImages] =
+    useState<Record<string, string>>({});
+
+  const [sceneryErrors, setSceneryErrors] =
+    useState<Record<string, string>>({});
 
   const plan = mockPlans.find(
     (item) => item.id === planId
@@ -48,6 +58,32 @@ export default function PlanDetailPage() {
         </button>
       </main>
     );
+  }
+
+  function handleSceneryCapture(
+    stopId: string,
+    imageUrl: string
+  ) {
+    setSceneryImages((previous) => ({
+      ...previous,
+      [stopId]: imageUrl,
+    }));
+
+    setSceneryErrors((previous) => {
+      const next = { ...previous };
+      delete next[stopId];
+      return next;
+    });
+  }
+
+  function handleSceneryError(
+    stopId: string,
+    message: string
+  ) {
+    setSceneryErrors((previous) => ({
+      ...previous,
+      [stopId]: message,
+    }));
   }
 
   function formatTime(offset: number) {
@@ -80,6 +116,7 @@ export default function PlanDetailPage() {
   function handleStartNavigation() {
     navigate(`/movement/${plan!.id}`, {
       state: {
+        planId: plan!.id,
         activePlan: plan,
         searchConditions,
         completedStopIds: [],
@@ -100,9 +137,25 @@ export default function PlanDetailPage() {
   return (
     <main className="plan-detail-page">
 
+      {/* バックグラウンド静止画生成 */}
+
+      {expandedStopId === null && (
+        <Suspense fallback={null}>
+          <SceneryThumbnailGenerator
+            key={plan.id}
+            stops={plan.stops}
+            onCapture={handleSceneryCapture}
+            onError={handleSceneryError}
+          />
+        </Suspense>
+      )}
+
+      {/* ヘッダー */}
+
       <header className="plan-detail-header">
         <button
           type="button"
+          className="plan-detail-back-button"
           aria-label="プラン一覧に戻る"
           onClick={() =>
             navigate("/plans", {
@@ -121,28 +174,24 @@ export default function PlanDetailPage() {
         {/* プラン概要 */}
 
         <section className="plan-detail-overview">
+
           <h2>{plan.title}</h2>
 
-          <p>{plan.description}</p>
-
           <div className="plan-detail-summary">
-            <span>
-              所要時間：{plan.duration}分
-            </span>
-
-            <span>
-              撮影：{plan.stops.length}地点
-            </span>
+            <span>{plan.duration} min</span>
+            <span>{plan.stops.length} spots</span>
           </div>
 
           <p className="plan-detail-transport">
             {plan.transport}
           </p>
+
         </section>
 
         {/* 撮影ルート */}
 
         <section className="plan-detail-map-section">
+
           <h2>撮影ルート</h2>
 
           <Suspense
@@ -154,156 +203,324 @@ export default function PlanDetailPage() {
           >
             <PlanMap plan={plan} />
           </Suspense>
+
         </section>
 
         {/* 撮影スケジュール */}
 
         <section className="plan-detail-timeline">
-          <h2>撮影スケジュール</h2>
 
-          {plan.stops.map((stop, index) => {
-            const nextStop = plan.stops[index + 1];
+          <div className="schedule-section-header">
+            <h2>撮影スケジュール</h2>
 
-            const nextLeg = nextStop
-              ? plan.legs.find(
-                  (leg) =>
-                    leg.fromStopId === stop.id &&
-                    leg.toStopId === nextStop.id
-                )
-              : undefined;
+            <span>
+              {plan.stops.length} SPOTS
+            </span>
+          </div>
 
-            const isExpanded =
-              expandedStopId === stop.id;
+          <div className="schedule-card-list">
 
-            return (
-              <div
-                className="timeline-item"
-                key={stop.id}
-              >
+            {plan.stops.map((stop, index) => {
+              const nextStop = plan.stops[index + 1];
 
-                <div className="timeline-stop">
+              const nextLeg = nextStop
+                ? plan.legs.find(
+                    (leg) =>
+                      leg.fromStopId === stop.id &&
+                      leg.toStopId === nextStop.id
+                  )
+                : undefined;
 
-                  <div className="timeline-stop-header">
-                    <span className="timeline-number">
-                      {index + 1}
-                    </span>
+              const isExpanded =
+                expandedStopId === stop.id;
 
-                    <div>
-                      <span className="timeline-time">
-                        {formatTime(stop.arrivalOffset)}
-                      </span>
+              const imageUrl =
+                sceneryImages[stop.id];
 
-                      <h3>{stop.name}</h3>
-                    </div>
-                  </div>
+              const imageError =
+                sceneryErrors[stop.id];
 
-                  <div className="timeline-stop-details">
-                    <span>
-                      構図：{stop.composition}
-                    </span>
+              return (
+                <div
+                  className="schedule-item"
+                  key={stop.id}
+                >
 
-                    <span>
-                      撮影時間：{stop.shootingMinutes}分
-                    </span>
-                  </div>
-
-                  <p className="timeline-reason">
-                    {stop.reason}
-                  </p>
-
-                  {/* 3D景色予想図の展開 */}
-
-                  <button
-                    type="button"
-                    className={`timeline-3d-button ${
-                      isExpanded ? "expanded" : ""
+                  <article
+                    className={`schedule-card ${
+                      isExpanded ? "is-expanded" : ""
                     }`}
-                    aria-expanded={isExpanded}
-                    aria-controls={`preview-${stop.id}`}
-                    onClick={() =>
-                      togglePreview(stop.id)
-                    }
                   >
-                    <span>
-                      {isExpanded
-                        ? "3D景色予想図を閉じる"
-                        : "3D景色予想図を確認"}
-                    </span>
 
-                    <span className="timeline-3d-arrow">
-                      {isExpanded ? "−" : "＋"}
-                    </span>
-                  </button>
+                    {/* 景色予想図カード */}
 
-                  {isExpanded && (
-                    <div
-                      id={`preview-${stop.id}`}
-                      className="timeline-3d-preview"
+                    <button
+                      type="button"
+                      className="schedule-card-trigger"
+                      aria-expanded={isExpanded}
+                      aria-controls={`details-${stop.id}`}
+                      onClick={() =>
+                        togglePreview(stop.id)
+                      }
                     >
-                      <div className="timeline-3d-preview-heading">
-                        <div>
-                          <span>SCENERY PREVIEW</span>
-                          <h4>{stop.name}からの景色</h4>
+
+                      <div className="schedule-card-image">
+
+                        {imageUrl ? (
+                          <img
+                            src={imageUrl}
+                            alt={`${stop.name}の3D建築物予想図`}
+                          />
+                        ) : (
+                          <div className="schedule-preview-placeholder">
+
+                            <svg
+                              width="38"
+                              height="38"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.2"
+                              aria-hidden="true"
+                            >
+                              <path d="M3 21V10h5v11" />
+                              <path d="M8 21V3h8v18" />
+                              <path d="M16 21V7h5v14" />
+                              <path d="M2 21h20" />
+                              <path d="M11 7h2" />
+                              <path d="M11 11h2" />
+                              <path d="M11 15h2" />
+                            </svg>
+
+                            <span>
+                              {imageError
+                                ? "予想図を取得できませんでした"
+                                : expandedStopId !== null
+                                  ? "画像生成を一時停止中"
+                                  : "3D予想図を生成中..."}
+                            </span>
+
+                          </div>
+                        )}
+
+                        {/* 撮影地点番号 */}
+
+                        <span className="schedule-card-number">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+
+                        {/* 画像下部の情報 */}
+
+                        <div className="schedule-card-caption">
+
+                          <strong>{stop.name}</strong>
+
+                          <div className="schedule-card-caption-right">
+
+                            <span className="schedule-card-time">
+                              {formatTime(stop.arrivalOffset)}
+                            </span>
+
+                            <svg
+                              className={`schedule-card-chevron ${
+                                isExpanded ? "is-expanded" : ""
+                              }`}
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              aria-hidden="true"
+                            >
+                              <path d="m6 9 6 6 6-6" />
+                            </svg>
+
+                          </div>
+
                         </div>
 
-                        <span className="timeline-3d-badge">
-                          PLATEAU
-                        </span>
                       </div>
 
-                      <p className="timeline-3d-description">
-                        撮影地点から見える建築物を
-                        3D都市モデルで確認できます。
-                      </p>
+                    </button>
 
-                      <Suspense
-                        fallback={
-                          <div className="timeline-3d-loading">
-                            3D予想図を準備しています...
-                          </div>
-                        }
+                    {/* タップ時のみ表示する詳細 */}
+
+                    {isExpanded && (
+                      <div
+                        id={`details-${stop.id}`}
+                        className="schedule-card-details"
                       >
-                        <ShootingPreview3D
-                          stop={stop}
-                        />
-                      </Suspense>
 
-                      <div className="timeline-3d-coordinates">
-                        <span>
-                          緯度：
-                          {stop.latitude.toFixed(5)}
-                        </span>
+                        <Suspense
+                          fallback={
+                            <div className="timeline-3d-loading">
+                              3D予想図を読み込んでいます...
+                            </div>
+                          }
+                        >
+                          <ShootingPreview3D
+                            key={stop.id}
+                            stop={stop}
+                          />
+                        </Suspense>
 
-                        <span>
-                          経度：
-                          {stop.longitude.toFixed(5)}
-                        </span>
+                        {/* 撮影情報 */}
+
+                        <div className="schedule-detail-grid">
+
+                          <div className="schedule-detail-cell">
+                            <span>撮影予定</span>
+
+                            <strong>
+                              {formatTime(stop.arrivalOffset)}
+                            </strong>
+                          </div>
+
+                          <div className="schedule-detail-cell">
+                            <span>撮影時間</span>
+
+                            <strong>
+                              {stop.shootingMinutes}分
+                            </strong>
+                          </div>
+
+                          <div className="schedule-detail-cell">
+                            <span>構図</span>
+
+                            <strong>
+                              {stop.composition}
+                            </strong>
+                          </div>
+
+                          <div className="schedule-detail-cell">
+                            <span>都市モデル</span>
+
+                            <strong>PLATEAU</strong>
+                          </div>
+
+                        </div>
+
+                        {/* 撮影地点の選定理由 */}
+
+                        <div className="schedule-detail-reason">
+                          <h4>撮影ポイント</h4>
+                          <p>{stop.reason}</p>
+                        </div>
+
+                        {/* 座標 */}
+
+                        <div className="schedule-detail-coordinates">
+
+                          <span>
+                            緯度 {stop.latitude.toFixed(5)}
+                          </span>
+
+                          <span>
+                            経度 {stop.longitude.toFixed(5)}
+                          </span>
+
+                        </div>
+
                       </div>
+                    )}
+
+                  </article>
+
+                  {/* 地点間の移動 */}
+
+                  {nextLeg && (
+                    <div className="schedule-leg">
+
+                      <span className="schedule-leg-line" />
+
+                      <div className="schedule-leg-info">
+
+                        {nextLeg.mode === "徒歩" && (
+                          <svg
+                            width="19"
+                            height="19"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            aria-hidden="true"
+                          >
+                            <circle cx="13" cy="4" r="2" />
+                            <path d="m7 21 4-7 3 3 2 4" />
+                            <path d="m6 12 4-5 4 1 3 4 3 1" />
+                            <path d="m10 7 1 7" />
+                          </svg>
+                        )}
+
+                        {nextLeg.mode === "シェアサイクル" && (
+                          <svg
+                            width="21"
+                            height="21"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            aria-hidden="true"
+                          >
+                            <circle cx="5" cy="17" r="4" />
+                            <circle cx="19" cy="17" r="4" />
+                            <path d="m5 17 5-9 5 9H5" />
+                            <path d="m15 17 4-9" />
+                            <path d="M16 8h4" />
+                            <path d="M8 8h4" />
+                          </svg>
+                        )}
+
+                        {nextLeg.mode === "鉄道" && (
+                          <svg
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            aria-hidden="true"
+                          >
+                            <rect
+                              x="5"
+                              y="3"
+                              width="14"
+                              height="16"
+                              rx="4"
+                            />
+                            <path d="M5 11h14" />
+                            <path d="M12 3v8" />
+                            <path d="m8 19-2 3" />
+                            <path d="m16 19 2 3" />
+                            <circle cx="9" cy="15" r="1" />
+                            <circle cx="15" cy="15" r="1" />
+                          </svg>
+                        )}
+
+                        <span>{nextLeg.mode}</span>
+
+                        <strong>
+                          {nextLeg.duration} min
+                        </strong>
+
+                      </div>
+
+                      <span className="schedule-leg-line" />
+
                     </div>
                   )}
 
                 </div>
+              );
+            })}
 
-                {nextLeg && (
-                  <div className="timeline-leg">
-                    <span>↓</span>
+          </div>
 
-                    <span>{nextLeg.mode}</span>
-
-                    <span>
-                      約{nextLeg.duration}分
-                    </span>
-                  </div>
-                )}
-
-              </div>
-            );
-          })}
         </section>
 
         <p className="plan-detail-note">
-          開発モード：撮影地点・時刻・移動時間は
-          サンプルデータです。
+          開発用サンプルプラン・建築物モデルによる予想図
         </p>
 
       </div>
@@ -311,6 +528,7 @@ export default function PlanDetailPage() {
       {/* 固定フッター */}
 
       <footer className="plan-detail-footer">
+
         <button
           type="button"
           className="plan-detail-start-button"
@@ -318,6 +536,7 @@ export default function PlanDetailPage() {
         >
           目的地に向かう →
         </button>
+
       </footer>
 
     </main>

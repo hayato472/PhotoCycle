@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Cesium from "cesium";
 
 import "cesium/Build/Cesium/Widgets/widgets.css";
+
 import "../styles/ShootingPreview3D.css";
 
 import type { Stop } from "../mocks/mockPlans";
@@ -12,63 +13,127 @@ import {
   TILESET_CONFIGS,
   TILESET_OPTIONS,
   SCENE_OPTIONS,
-  INITIAL_CAMERA,
   DEFAULT_LOD,
+  INTERACTIVE_QUALITY,
 } from "../config/plateau";
+
+import {
+  createShootingCameraPose,
+  applyShootingCamera,
+  installShootingCameraControls,
+} from "../utils/shootingCamera";
+
+import { captureScenery } from "../utils/sceneryCapture";
 
 type Props = {
   stop: Stop;
+  onCapture?: (imageUrl: string) => void;
 };
-
-function getCameraHeading(
-  composition: Stop["composition"]
-): number {
-  switch (composition) {
-    case "真上":
-      return 0;
-    case "間":
-      return 45;
-    case "背後":
-      return 180;
-    case "横":
-      return 90;
-    default:
-      return 0;
-  }
-}
 
 export default function ShootingPreview3D({
   stop,
+  onCapture,
 }: Props) {
   const containerRef =
     useRef<HTMLDivElement | null>(null);
 
-  const viewerRef =
-    useRef<Cesium.Viewer | null>(null);
-
-  const tilesetsRef =
-    useRef<Cesium.Cesium3DTileset[]>([]);
+  const onCaptureRef = useRef(onCapture);
 
   const [loading, setLoading] = useState(true);
+
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    onCaptureRef.current = onCapture;
+  }, [onCapture]);
 
   useEffect(() => {
     let cancelled = false;
 
     let viewer: Cesium.Viewer | null = null;
 
+    let removeControls: (() => void) | undefined;
+
+    let resizeObserver: ResizeObserver | undefined;
+
+    let captureTimer:
+      ReturnType<typeof setTimeout> | undefined;
+
+    let captureController:
+      AbortController | undefined;
+
     const loadedTilesets:
       Cesium.Cesium3DTileset[] = [];
 
+    const pose = createShootingCameraPose(stop);
+
+    // 操作後の構図を静止画として保存
+
+    function scheduleCapture() {
+      clearTimeout(captureTimer);
+
+      captureController?.abort();
+
+      if (!onCaptureRef.current) {
+        return;
+      }
+
+      captureTimer = setTimeout(async () => {
+        if (
+          cancelled ||
+          !viewer ||
+          viewer.isDestroyed() ||
+          loadedTilesets.length !== TILESET_CONFIGS.length
+        ) {
+          return;
+        }
+
+        const controller = new AbortController();
+
+        captureController = controller;
+
+        try {
+          const imageUrl = await captureScenery(
+            viewer,
+            loadedTilesets,
+            {
+              width: 1920,
+              quality: 0.98,
+              timeoutMs: 30000,
+              signal: controller.signal,
+            }
+          );
+
+          if (
+            !cancelled &&
+            !controller.signal.aborted
+          ) {
+            onCaptureRef.current?.(imageUrl);
+          }
+
+        } catch (err) {
+          if (
+            !cancelled &&
+            !controller.signal.aborted
+          ) {
+            console.warn(
+              "[ShootingPreview3D] Capture failed",
+              err
+            );
+          }
+        }
+      }, 800);
+    }
+
     async function initialize() {
-      if (!containerRef.current) return;
+      if (!containerRef.current) {
+        return;
+      }
 
       setLoading(true);
       setError("");
 
       try {
-        // Cesium Viewer
-
         viewer = new Cesium.Viewer(
           containerRef.current,
           {
@@ -88,19 +153,26 @@ export default function ShootingPreview3D({
             terrainProvider:
               new Cesium.EllipsoidTerrainProvider(),
 
-            requestRenderMode:
-              SCENE_OPTIONS.requestRenderMode,
+            requestRenderMode: true,
+
+            contextOptions: {
+              webgl: {
+                preserveDrawingBuffer: true,
+              },
+            },
           }
         );
 
-        if (cancelled) {
-          viewer.destroy();
-          return;
-        }
+        // 高画質描画
 
-        viewerRef.current = viewer;
+        viewer.resolutionScale =
+          INTERACTIVE_QUALITY.resolutionScale;
 
-        // 背景・地表設定
+        viewer.scene.msaaSamples =
+          INTERACTIVE_QUALITY.msaaSamples;
+
+        viewer.scene.postProcessStages.fxaa.enabled =
+          true;
 
         viewer.scene.globe.baseColor =
           Cesium.Color.fromCssColorString(
@@ -112,155 +184,132 @@ export default function ShootingPreview3D({
             SCENE_OPTIONS.backgroundColor
           );
 
-        // 撮影地点にカメラを設定
+        // Cesium標準の移動操作を停止
 
-        const heading = Cesium.Math.toRadians(
-          getCameraHeading(stop.composition)
-        );
+        viewer.scene.screenSpaceCameraController
+          .enableInputs = false;
 
-        viewer.camera.setView({
-          destination:
-            Cesium.Cartesian3.fromDegrees(
-              stop.longitude,
-              stop.latitude,
-              INITIAL_CAMERA.heightMeters
-            ),
+        // 地上目線・初期画角を設定
 
-          orientation: {
-            heading,
-            pitch: Cesium.Math.toRadians(
-              INITIAL_CAMERA.pitchDegrees
-            ),
-            roll: Cesium.Math.toRadians(
-              INITIAL_CAMERA.rollDegrees
-            ),
-          },
-        });
+        applyShootingCamera(viewer, pose);
 
-        // 西区・中区のLOD1を読み込む
+        // PLATEAU LOD2の読み込み
 
         const results = await Promise.allSettled(
           TILESET_CONFIGS.map(async (config) => {
             const tileset =
               await Cesium.Cesium3DTileset.fromUrl(
                 config.urls[DEFAULT_LOD],
-                { ...TILESET_OPTIONS }
+                {
+                  ...TILESET_OPTIONS,
+
+                  maximumScreenSpaceError:
+                    INTERACTIVE_QUALITY
+                      .maximumScreenSpaceError,
+                }
               );
 
-            if (cancelled) {
+            if (
+              cancelled ||
+              !viewer ||
+              viewer.isDestroyed()
+            ) {
               tileset.destroy();
               return;
             }
 
             loadedTilesets.push(tileset);
 
-            viewer!.scene.primitives.add(
-              tileset
-            );
-
-            // 個別タイルの読み込みエラー
+            viewer.scene.primitives.add(tileset);
 
             tileset.tileFailed.addEventListener(
               (event) => {
-                console.error(
-                  `[PLATEAU] ${config.name} tile failed`,
+                console.warn(
+                  `[PLATEAU] ${config.name}`,
                   event
                 );
               }
             );
-
-            tileset.initialTilesLoaded.addEventListener(
-              () => {
-                console.info(
-                  `[PLATEAU] ${config.name} LOD${DEFAULT_LOD}: Ready`
-                );
-
-                viewer?.scene.requestRender();
-              }
-            );
-
-            console.info(
-              `[PLATEAU] ${config.name} LOD${DEFAULT_LOD}: Added`
-            );
           })
         );
 
-        if (cancelled) return;
+        if (
+          cancelled ||
+          !viewer ||
+          viewer.isDestroyed()
+        ) {
+          return;
+        }
 
-        // 読み込み結果を確認
-
-        const failures = results
-          .map((result, index) => ({
-            result,
-            config: TILESET_CONFIGS[index],
-          }))
-          .filter(
-            (item) => item.result.status === "rejected"
-          );
-
-        if (failures.length > 0) {
-          failures.forEach(({ result, config }) => {
-            if (result.status === "rejected") {
-              console.error(
-                `[PLATEAU] ${config.name} initialization failed`,
-                result.reason
-              );
-            }
-          });
-
-          if (loadedTilesets.length === 0) {
-            throw new Error(
-              "西区・中区のPLATEAUデータを読み込めませんでした。"
-            );
-          }
-
-          setError(
-            `一部の区域のみ表示されています。読み込み失敗: ${failures.map((item) => item.config.name).join("、")}`
+        if (loadedTilesets.length === 0) {
+          throw new Error(
+            "3D都市モデルを読み込めませんでした。"
           );
         }
 
-        tilesetsRef.current = loadedTilesets;
+        if (
+          results.some(
+            (result) =>
+              result.status === "rejected"
+          )
+        ) {
+          console.warn(
+            "[PLATEAU] 一部区域の読み込みに失敗しました。"
+          );
+        }
 
-        // 撮影地点のカメラを再設定
+        // 撮影位置を再設定
 
-        viewer.camera.setView({
-          destination:
-            Cesium.Cartesian3.fromDegrees(
-              stop.longitude,
-              stop.latitude,
-              INITIAL_CAMERA.heightMeters
-            ),
+        applyShootingCamera(viewer, pose);
 
-          orientation: {
-            heading,
-            pitch: Cesium.Math.toRadians(
-              INITIAL_CAMERA.pitchDegrees
-            ),
-            roll: Cesium.Math.toRadians(
-              INITIAL_CAMERA.rollDegrees
-            ),
-          },
+        // ピンチ・ドラッグ・ホイール操作
+
+        removeControls =
+          installShootingCameraControls(
+            viewer,
+            pose,
+            () => {
+              scheduleCapture();
+            }
+          );
+
+        // 画面サイズ変更への対応
+
+        resizeObserver = new ResizeObserver(() => {
+          if (
+            !cancelled &&
+            viewer &&
+            !viewer.isDestroyed()
+          ) {
+            viewer.resize();
+
+            applyShootingCamera(viewer, pose);
+          }
         });
+
+        resizeObserver.observe(
+          containerRef.current
+        );
 
         viewer.scene.requestRender();
 
         setLoading(false);
 
       } catch (err) {
-        console.error(
-          "[ShootingPreview3D] Initialization error",
-          err
-        );
-
         if (!cancelled) {
           setError(
             err instanceof Error
               ? err.message
-              : "3D予想図を読み込めませんでした。"
+              : "3D予想図の読み込みに失敗しました。"
           );
 
           setLoading(false);
         }
+
+        console.error(
+          "[ShootingPreview3D]",
+          err
+        );
       }
     }
 
@@ -269,34 +318,19 @@ export default function ShootingPreview3D({
     return () => {
       cancelled = true;
 
-      // Tilesetを破棄
+      clearTimeout(captureTimer);
 
-      for (const tileset of loadedTilesets) {
-        if (
-          !tileset.isDestroyed()
-        ) {
-          viewer?.scene.primitives.remove(
-            tileset
-          );
+      captureController?.abort();
 
-          if (!tileset.isDestroyed()) {
-            tileset.destroy();
-          }
-        }
-      }
+      resizeObserver?.disconnect();
 
-      tilesetsRef.current = [];
+      removeControls?.();
 
-      // Viewerを破棄
-
-      if (
-        viewer &&
-        !viewer.isDestroyed()
-      ) {
+      if (viewer && !viewer.isDestroyed()) {
         viewer.destroy();
       }
 
-      viewerRef.current = null;
+      viewer = null;
     };
   }, [
     stop.id,
@@ -313,53 +347,36 @@ export default function ShootingPreview3D({
         ref={containerRef}
       />
 
+      {/* 固定ファインダー・三分割線 */}
+
+      {!loading && !error && (
+        <div
+          className="shooting-viewfinder"
+          aria-hidden="true"
+        >
+          <div className="shooting-grid-v first" />
+          <div className="shooting-grid-v second" />
+
+          <div className="shooting-grid-h first" />
+          <div className="shooting-grid-h second" />
+        </div>
+      )}
+
       {loading && (
         <div className="shooting-preview-overlay">
-
           <div className="shooting-preview-spinner" />
 
           <strong>
             3D都市モデルを読み込んでいます
           </strong>
-
-          <span>
-            横浜市西区・中区 / PLATEAU LOD1
-          </span>
-
         </div>
       )}
 
       {error && (
         <div className="shooting-preview-error">
-
-          <strong>
-            3D予想図の読み込み状況
-          </strong>
-
           <p>{error}</p>
-
-          <small>
-            Consoleで区域ごとの読み込み結果を確認してください。
-          </small>
-
         </div>
       )}
-
-      <div className="shooting-preview-label">
-
-        <span>3D CITY MODEL</span>
-
-        <strong>{stop.name}</strong>
-
-        <small>
-          PLATEAU 2024 / YOKOHAMA
-        </small>
-
-      </div>
-
-      <div className="shooting-preview-disclaimer">
-        建築物モデルに基づく予想図
-      </div>
 
     </section>
   );
