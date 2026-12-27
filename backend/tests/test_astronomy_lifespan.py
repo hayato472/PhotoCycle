@@ -43,6 +43,7 @@ def astronomy_app(
         dem_metadata_path=tmp_path / "dem.json",
         candidate_path=(mesh_path).parent / 'shooting_candidates.parquet',
         candidate_metadata_path=(mesh_path).parent / 'candidates.json',
+        weather_api_base_url="https://api.open-meteo.com/v1",
     )
 
     info = EphemerisInfo(
