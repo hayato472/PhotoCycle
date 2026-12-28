@@ -1,112 +1,331 @@
 import * as Cesium from "cesium";
+import type { AstronomyPosition } from "../service/astronomyApi";
+import { getWeatherAt } from "../service/weatherApi";
+import type { WeatherResponse } from "../service/weatherApi";
 
-const SKY_STATES = [
-  {
-    altitude: -18,
-    sky: "#050914",
-    ground: "#111827",
-    light: 0.18,
-  },
-  {
-    altitude: -12,
-    sky: "#101B35",
-    ground: "#202938",
-    light: 0.28,
-  },
-  {
-    altitude: -6,
-    sky: "#34466F",
-    ground: "#384253",
-    light: 0.45,
-  },
-  {
-    altitude: 0,
-    sky: "#D39479",
-    ground: "#69616A",
-    light: 0.75,
-  },
-  {
-    altitude: 10,
-    sky: "#80B6E3",
-    ground: "#78838B",
-    light: 1.5,
-  },
-  {
-    altitude: 90,
-    sky: "#69A9DF",
-    ground: "#89939D",
-    light: 2.0,
-  },
+type RGB = readonly [number, number, number];
+
+const SIZE = 128;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const weatherCache = new Map<
+  string,
+  { value: WeatherResponse; expiresAt: number }
+>();
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixRGB = (a: RGB, b: RGB, t: number): RGB => [
+  mix(a[0], b[0], t),
+  mix(a[1], b[1], t),
+  mix(a[2], b[2], t),
 ];
+
+function smooth(a: number, b: number, x: number): number {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
+
+export async function loadSkyWeather(
+  datetime: string,
+  signal?: AbortSignal,
+): Promise<WeatherResponse | null> {
+  if (signal?.aborted) return null;
+
+  const cached = weatherCache.get(datetime);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 8000);
+
+  try {
+    const value = await getWeatherAt(datetime, controller.signal);
+    if (controller.signal.aborted) return null;
+    weatherCache.delete(datetime);
+    weatherCache.set(datetime, {
+      value,
+      expiresAt: Date.now() + (value.stale ? 60000 : CACHE_TTL_MS),
+    });
+    while (weatherCache.size > 100) {
+      const key = weatherCache.keys().next();
+      if (key.done) break;
+      weatherCache.delete(key.value);
+    }
+    return value;
+  } catch (error) {
+    if (!signal?.aborted) console.warn("[Weather]", error);
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+function finite(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+export function skyWeatherWarning(weather: WeatherResponse | null): string {
+  if (!weather || !finite(weather.weather?.cloud_cover)) {
+    return "雲量予報なし・参考景観";
+  }
+  if (weather.stale) return "気象予報の更新遅れ・参考景観";
+  return "";
+}
+
+// 太陽高度に応じた控えめな天空色。地平線と天頂を別々に設定。
+const PALETTE: { altitude: number; zenith: RGB; horizon: RGB }[] = [
+  { altitude: -18, zenith: [5, 9, 20], horizon: [24, 29, 42] },
+  { altitude: -12, zenith: [13, 24, 48], horizon: [42, 54, 79] },
+  { altitude: -6, zenith: [33, 51, 86], horizon: [102, 116, 140] },
+  { altitude: 0, zenith: [67, 105, 157], horizon: [177, 186, 198] },
+  { altitude: 10, zenith: [77, 137, 191], horizon: [198, 216, 230] },
+  { altitude: 40, zenith: [56, 117, 181], horizon: [193, 214, 231] },
+  { altitude: 90, zenith: [52, 112, 179], horizon: [190, 212, 231] },
+];
+
+function getPalette(altitude: number): { zenith: RGB; horizon: RGB } {
+  const a = Math.max(-18, Math.min(90, altitude));
+  for (let i = 1; i < PALETTE.length; i++) {
+    const lo = PALETTE[i - 1];
+    const hi = PALETTE[i];
+    if (a <= hi.altitude) {
+      const t = smooth(lo.altitude, hi.altitude, a);
+      return {
+        zenith: mixRGB(lo.zenith, hi.zenith, t),
+        horizon: mixRGB(lo.horizon, hi.horizon, t),
+      };
+    }
+  }
+  return PALETTE[PALETTE.length - 1];
+}
+
+type SkyModel = {
+  zenith: RGB;
+  horizon: RGB;
+  warm: number;
+  cloud: number;
+  haze: number;
+  daylight: number;
+  rain: number;
+};
+
+function createSkyModel(
+  altitude: number,
+  forecast: WeatherResponse | null,
+): SkyModel {
+  const { cloud_cover, visibility, precipitation } = forecast?.weather ?? {};
+  const palette = getPalette(altitude);
+  const cloud = finite(cloud_cover)
+    ? clamp01(cloud_cover / 100)
+    : 0.65; // 予報なしの中立的な参考表示（実際の雲量ではない）
+  const haze = finite(visibility)
+    ? 1 - clamp01(visibility / 15000)
+    : 0;
+  const rain = finite(precipitation)
+    ? clamp01(precipitation / 3)
+    : 0;
+  const daylight = smooth(-15, 8, altitude);
+  const twilight = Math.exp(-Math.pow((altitude + 1) / 7, 2));
+
+  // 曇天になるほど夕焼けの彩度を落とす。
+  const warm = 0.40 * twilight * Math.pow(1 - cloud, 1.6)
+    * (1 - 0.65 * rain);
+
+  const overcast = clamp01(0.92 * Math.pow(cloud, 1.2) + 0.16 * rain);
+  const cloudZenith = mixRGB([16, 20, 30], [151, 159, 172], daylight);
+  const cloudHorizon = mixRGB([35, 36, 48], [185, 190, 198], daylight);
+
+  return {
+    zenith: mixRGB(palette.zenith, cloudZenith, overcast),
+    horizon: mixRGB(palette.horizon, cloudHorizon, overcast),
+    warm,
+    cloud,
+    haze,
+    daylight,
+    rain,
+  };
+}
+
+function sampleSky(
+  model: SkyModel,
+  elevationDot: number,
+  sunDot: number,
+): RGB {
+  // 各ピクセルの世界方向から、地平線〜天頂のグラデーションを求める。
+  const height = clamp01(elevationDot);
+  const verticalMix = Math.pow(height, 0.62);
+  let color = mixRGB(model.horizon, model.zenith, verticalMix);
+
+  // 暖色は太陽側かつ地平線付近に限定する。
+  const facingSun = Math.pow(Math.max(0, sunDot), 4);
+  const horizonWeight = Math.exp(-height * 5.5);
+  color = mixRGB(
+    color,
+    [232, 172, 144],
+    model.warm * facingSun * horizonWeight,
+  );
+
+  // 視程が低い時は地平線付近を淡い灰色にする。
+  const hazeColor = mixRGB([28, 31, 42], [190, 194, 200], model.daylight);
+  return mixRGB(color, hazeColor, model.haze * horizonWeight * 0.60);
+}
+
+type FaceMapper = (s: number, t: number) => RGB;
+
+function makeFace(
+  mapper: FaceMapper,
+  up: Cesium.Cartesian3,
+  sun: Cesium.Cartesian3,
+  model: SkyModel,
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Sky canvas unavailable");
+
+  const image = ctx.createImageData(SIZE, SIZE);
+  for (let y = 0; y < SIZE; y++) {
+    // Cesium の CubeMap は Canvas の Y 方向を反転してアップロードする。
+    const t = 1 - 2 * (y + 0.5) / SIZE;
+    for (let x = 0; x < SIZE; x++) {
+      const s = 2 * (x + 0.5) / SIZE - 1;
+      const [dx, dy, dz] = mapper(s, t);
+      const inv = 1 / Math.hypot(dx, dy, dz);
+      const height = (dx * up.x + dy * up.y + dz * up.z) * inv;
+      const sunDot = (dx * sun.x + dy * sun.y + dz * sun.z) * inv;
+      const color = sampleSky(model, height, sunDot);
+      const i = (y * SIZE + x) * 4;
+      image.data[i] = Math.round(color[0]);
+      image.data[i + 1] = Math.round(color[1]);
+      image.data[i + 2] = Math.round(color[2]);
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+export function resetSkyAppearance(viewer: Cesium.Viewer): void {
+  if (viewer.isDestroyed()) return;
+  if (viewer.scene.skyBox) viewer.scene.skyBox.show = false;
+  if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = false;
+  viewer.scene.requestRender();
+}
 
 export function applySkyAppearance(
   viewer: Cesium.Viewer,
-  sunAltitude: number,
+  sun: AstronomyPosition,
+  forecast: WeatherResponse | null = null,
 ): void {
   if (viewer.isDestroyed()) return;
-
-  if (!Number.isFinite(sunAltitude)) return;
-
-  const altitude = Cesium.Math.clamp(
-    sunAltitude,
-    -18,
-    90,
-  );
-
-  let lower = SKY_STATES[0];
-  let upper = SKY_STATES[1];
-
-  for (let i = 0; i < SKY_STATES.length - 1; i++) {
-    if (altitude <= SKY_STATES[i + 1].altitude) {
-      lower = SKY_STATES[i];
-      upper = SKY_STATES[i + 1];
-      break;
-    }
-  }
-
-  const t =
-    (altitude - lower.altitude) /
-    (upper.altitude - lower.altitude);
-
-  const skyColor = Cesium.Color.lerp(
-    Cesium.Color.fromCssColorString(lower.sky),
-    Cesium.Color.fromCssColorString(upper.sky),
-    t,
-    new Cesium.Color(),
-  );
-
-  const groundColor = Cesium.Color.lerp(
-    Cesium.Color.fromCssColorString(lower.ground),
-    Cesium.Color.fromCssColorString(upper.ground),
-    t,
-    new Cesium.Color(),
-  );
-
-  const lightIntensity = Cesium.Math.lerp(
-    lower.light,
-    upper.light,
-    t,
-  );
+  if (!finite(sun.altitude_deg) || !finite(sun.azimuth_deg)) return;
 
   const scene = viewer.scene;
+  const model = createSkyModel(sun.altitude_deg, forecast);
+  const altitude = Cesium.Math.toRadians(sun.altitude_deg);
+  const azimuth = Cesium.Math.toRadians(sun.azimuth_deg);
+  const observer = sun.observer;
 
-  if (scene.skyBox) {
-    scene.skyBox.show = false;
-  }
+  // バックエンドの方位角・高度（ENU）を地球固定座標へ変換。
+  const origin = Cesium.Cartesian3.fromDegrees(
+    observer.longitude, observer.latitude, observer.ellipsoid_height_m,
+  );
+  const enu = Cesium.Transforms.eastNorthUpToFixedFrame(origin);
+  const sunFixed = Cesium.Matrix4.multiplyByPointAsVector(
+    enu,
+    new Cesium.Cartesian3(
+      Math.cos(altitude) * Math.sin(azimuth),
+      Math.cos(altitude) * Math.cos(azimuth),
+      Math.sin(altitude),
+    ),
+    new Cesium.Cartesian3(),
+  );
+  const upFixed = Cesium.Matrix4.multiplyByPointAsVector(
+    enu, Cesium.Cartesian3.UNIT_Z, new Cesium.Cartesian3(),
+  );
 
-  if (scene.skyAtmosphere) {
-    scene.skyAtmosphere.show = false;
-  }
+  // Cesium の SkyBox は TEME 座標系なので撮影時刻で逆変換する。
+  const temeToFixed = Cesium.Transforms.computeTemeToPseudoFixedMatrix(
+    viewer.clock.currentTime,
+  );
+  const fixedToTeme = Cesium.Matrix3.transpose(temeToFixed, new Cesium.Matrix3());
+  const up = Cesium.Matrix3.multiplyByVector(fixedToTeme, upFixed, new Cesium.Cartesian3());
+  const sunDir = Cesium.Matrix3.multiplyByVector(fixedToTeme, sunFixed, new Cesium.Cartesian3());
 
-  scene.backgroundColor = skyColor;
-
+  if (scene.skyAtmosphere) scene.skyAtmosphere.show = false;
   scene.globe.showGroundAtmosphere = false;
 
-  scene.globe.baseColor = groundColor;
+  const [r, g, b] = model.horizon;
+  scene.backgroundColor = Cesium.Color.fromBytes(
+    Math.round(r), Math.round(g), Math.round(b), 255,
+  );
+
+  const ground = mixRGB([22, 27, 38], [137, 144, 150], model.daylight);
+  scene.globe.baseColor = Cesium.Color.fromBytes(
+    Math.round(ground[0]), Math.round(ground[1]), Math.round(ground[2]), 255,
+  );
 
   scene.light = new Cesium.SunLight({
-    intensity: lightIntensity,
+    intensity: mix(0.18, 2.0, model.daylight)
+      * (1 - 0.45 * model.cloud * model.daylight)
+      * (1 - 0.15 * model.rain),
   });
 
+  // CPUで6面の画像を作る。独自のWebGLシェーダーは使用しない。
+  const face = (mapper: FaceMapper) => makeFace(mapper, up, sunDir, model);
+  try {
+    const sources = {
+      positiveX: face((s, t) => [1, -t, -s]),
+      negativeX: face((s, t) => [-1, -t, s]),
+      positiveY: face((s, t) => [s, 1, t]),
+      negativeY: face((s, t) => [s, -1, -t]),
+      positiveZ: face((s, t) => [s, -t, 1]),
+      negativeZ: face((s, t) => [-s, -t, -1]),
+    };
+    if (scene.skyBox) {
+      scene.skyBox.sources = sources;
+      scene.skyBox.show = true;
+    } else {
+      scene.skyBox = new Cesium.SkyBox({ sources });
+    }
+  } catch (error) {
+    // Canvas生成に失敗しても都市モデルは表示する。
+    console.warn("[Sky] グラデーション生成失敗", error);
+    resetSkyAppearance(viewer);
+  }
+
   scene.requestRender();
+}
+
+// 気象予報が取得できない／古い場合だけ静止画に小さな注意を残す。
+export async function markSkyReference(
+  imageUrl: string,
+  warning: string,
+): Promise<string> {
+  if (!warning) return imageUrl;
+
+  const image = new Image();
+  image.src = imageUrl;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Reference image canvas unavailable");
+
+  ctx.drawImage(image, 0, 0);
+  const size = Math.max(15, Math.round(canvas.width * 0.022));
+  ctx.font = `${size}px sans-serif`;
+  const pad = size * 0.6;
+  const height = size + pad * 2;
+  const width = ctx.measureText(warning).width + pad * 2;
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
+  ctx.fillRect(pad, canvas.height - height - pad, width, height);
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "middle";
+  ctx.fillText(warning, pad * 2, canvas.height - pad - height / 2);
+  return canvas.toDataURL("image/webp", 0.98);
 }

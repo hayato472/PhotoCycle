@@ -1,5 +1,9 @@
 
-import { useState, lazy, Suspense } from "react";
+import {
+  useState,
+  lazy,
+  Suspense,
+} from "react";
 
 import {
   useNavigate,
@@ -28,6 +32,25 @@ const SceneryThumbnailGenerator = lazy(
 );
 
 export default function PlanDetailPage() {
+  const location = useLocation();
+  const { planId } = useParams();
+
+  const searchConditions =
+    location.state?.searchConditions ??
+    location.state;
+
+  const pageKey = [
+    planId,
+    searchConditions?.date,
+    searchConditions?.time,
+  ].join(":");
+
+  return (
+    <PlanDetailContent key={pageKey} />
+  );
+}
+
+function PlanDetailContent() {
   const navigate = useNavigate();
   const location = useLocation();
   const { planId } = useParams();
@@ -91,26 +114,20 @@ export default function PlanDetailPage() {
   }
 
   function formatTime(offset: number) {
-    if (
-      !searchConditions?.date ||
-      !searchConditions?.time
-    ) {
+    const shootingDateTime =
+      getShootingDateTime(
+        searchConditions,
+        offset
+      );
+
+    if (!shootingDateTime) {
       return `出発から${offset}分後`;
     }
 
-    const departure = new Date(
-      `${searchConditions.date}T${searchConditions.time}`
-    );
-
-    if (Number.isNaN(departure.getTime())) {
-      return `出発から${offset}分後`;
-    }
-
-    departure.setMinutes(
-      departure.getMinutes() + offset
-    );
-
-    return departure.toLocaleTimeString("ja-JP", {
+    return new Date(
+      shootingDateTime
+    ).toLocaleTimeString("ja-JP", {
+      timeZone: "Asia/Tokyo",
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -146,8 +163,13 @@ export default function PlanDetailPage() {
       {expandedStopId === null && (
         <Suspense fallback={null}>
           <SceneryThumbnailGenerator
-            key={plan.id}
+            key={[
+              plan.id,
+              searchConditions?.date,
+              searchConditions?.time,
+            ].join(":")}
             stops={plan.stops}
+            searchConditions={searchConditions}
             onCapture={handleSceneryCapture}
             onError={handleSceneryError}
           />
@@ -244,6 +266,12 @@ export default function PlanDetailPage() {
               const imageError =
                 sceneryErrors[stop.id];
 
+              const shootingDateTime =
+                getShootingDateTime(
+                  searchConditions,
+                  stop.arrivalOffset
+                );
+
               return (
                 <div
                   className="schedule-item"
@@ -273,7 +301,7 @@ export default function PlanDetailPage() {
                         {imageUrl ? (
                           <img
                             src={imageUrl}
-                            alt={`${stop.name}の3D建築物予想図`}
+                            alt={`${stop.name}の撮影予定日時における3D景観予想図`}
                           />
                         ) : (
                           <div className="schedule-preview-placeholder">
@@ -364,13 +392,13 @@ export default function PlanDetailPage() {
                           }
                         >
                           <ShootingPreview3D
-                            key={stop.id}
+                            key={[
+                              stop.id,
+                              shootingDateTime,
+                            ].join(":")}
                             stop={stop}
                             shootingDateTime={
-                              getShootingDateTime(
-                                searchConditions,
-                                stop.arrivalOffset
-                              )
+                              shootingDateTime
                             }
                           />
                         </Suspense>

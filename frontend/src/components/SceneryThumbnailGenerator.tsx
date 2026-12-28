@@ -1,4 +1,3 @@
-
 import { useEffect, useRef } from "react";
 import * as Cesium from "cesium";
 
@@ -10,17 +9,65 @@ import {
   TILESET_CONFIGS,
   TILESET_OPTIONS,
   SCENE_OPTIONS,
-  INITIAL_CAMERA,
   DEFAULT_LOD,
   SCENERY_QUALITY,
 } from "../config/plateau";
 
 import { captureScenery } from "../utils/sceneryCapture";
 
+import {
+  createShootingCameraPose,
+  applyShootingCamera,
+  SHOOTING_CAMERA,
+} from "../utils/shootingCamera";
+
+import {
+  getCelestialPositions,
+} from "../service/astronomyApi";
+
+import type {
+  AstronomyPosition,
+} from "../service/astronomyApi";
+
+import {
+  renderCelestialBodies,
+  removeCelestialBodies,
+} from "../utils/celestialRenderer";
+
+import {
+  applySkyAppearance,
+  resetSkyAppearance,
+  loadSkyWeather,
+  skyWeatherWarning,
+  markSkyReference,
+} from "../utils/skyRenderer";
+
+import {
+  selectTargetCelestialBody,
+  applyCelestialCamera,
+} from "../utils/celestialCamera";
+
+import {
+  getShootingDateTime,
+} from "../utils/shootingDateTime";
+
 type Props = {
   stops: Stop[];
-  onCapture: (stopId: string, imageUrl: string) => void;
-  onError?: (stopId: string, message: string) => void;
+
+  searchConditions?: {
+    date?: string;
+    time?: string;
+  } | null;
+
+  onCapture: (
+    stopId: string,
+    imageUrl: string
+  ) => void;
+
+  onError?: (
+    stopId: string,
+    message: string
+  ) => void;
 };
 
 type QualityMode = "fast" | "high";
@@ -28,44 +75,70 @@ type QualityMode = "fast" | "high";
 type CachedImage = {
   imageUrl: string;
   quality: QualityMode;
+  expiresAt: number;
 };
 
-const imageCache = new Map<string, CachedImage>();
+type CelestialPositions = {
+  sun: AstronomyPosition;
+  moon: AstronomyPosition;
+};
 
-function getCameraHeading(
-  composition: Stop["composition"]
-): number {
-  switch (composition) {
-    case "真上":
-      return 0;
-    case "間":
-      return 45;
-    case "背後":
-      return 180;
-    case "横":
-      return 90;
-    default:
-      return 0;
+const imageCache =
+  new Map<string, CachedImage>();
+
+const astronomyCache =
+  new Map<string, CelestialPositions>();
+
+const MAX_IMAGE_CACHE = 24;
+const MAX_ASTRONOMY_CACHE = 100;
+
+function getFreshImage(key: string): CachedImage | undefined {
+  const cached = imageCache.get(key);
+  if (cached && cached.expiresAt <= Date.now()) {
+    imageCache.delete(key);
+    return undefined;
+  }
+  return cached;
+}
+
+function setCache<K, V>(
+  cache: Map<K, V>,
+  key: K,
+  value: V,
+  limit: number,
+) {
+  cache.delete(key);
+  cache.set(key, value);
+
+  while (cache.size > limit) {
+    const oldest = cache.keys().next();
+
+    if (oldest.done) break;
+
+    cache.delete(oldest.value);
   }
 }
 
-function getCacheKey(stop: Stop): string {
+function getCacheKey(
+  stop: Stop,
+  shootingDateTime: string | null,
+): string {
   return [
-    "scenery-v2",
+    "scenery-v4-weather",
     stop.id,
     stop.latitude,
     stop.longitude,
     stop.composition,
+    shootingDateTime ?? "no-date",
     DEFAULT_LOD,
-    INITIAL_CAMERA.heightMeters,
-    INITIAL_CAMERA.pitchDegrees,
-    INITIAL_CAMERA.rollDegrees,
+    JSON.stringify(SHOOTING_CAMERA),
     JSON.stringify(SCENERY_QUALITY),
   ].join(":");
 }
 
 export default function SceneryThumbnailGenerator({
   stops,
+  searchConditions,
   onCapture,
   onError,
 }: Props) {
@@ -76,6 +149,9 @@ export default function SceneryThumbnailGenerator({
     onCapture,
     onError,
   });
+
+  const date = searchConditions?.date;
+  const time = searchConditions?.time;
 
   useEffect(() => {
     callbacksRef.current = {
@@ -103,9 +179,164 @@ export default function SceneryThumbnailGenerator({
       viewer = null;
     }
 
+    function getStopDateTime(
+      stop: Stop,
+    ): string | null {
+      return getShootingDateTime(
+        { date, time },
+        stop.arrivalOffset,
+      );
+    }
+
+    function getStopCacheKey(
+      stop: Stop,
+    ): string {
+      return getCacheKey(
+        stop,
+        getStopDateTime(stop),
+      );
+    }
+
+    async function prepareScene(
+      activeViewer: Cesium.Viewer,
+      stop: Stop,
+    ) {
+      const pose =
+        createShootingCameraPose(stop);
+
+      const shootingDateTime =
+        getStopDateTime(stop);
+
+      // 前の地点の天体を削除
+      removeCelestialBodies(activeViewer);
+
+      // 前の地点の空・照明をリセット
+      resetSkyAppearance(activeViewer);
+      activeViewer.scene.backgroundColor =
+        Cesium.Color.fromCssColorString(
+          SCENE_OPTIONS.backgroundColor,
+        );
+
+      activeViewer.scene.globe.baseColor =
+        Cesium.Color.fromCssColorString(
+          SCENE_OPTIONS.globeBaseColor,
+        );
+
+      activeViewer.scene.light =
+        new Cesium.SunLight({
+          intensity: 2,
+        });
+
+      // 撮影者視点にカメラを配置
+      applyShootingCamera(
+        activeViewer,
+        pose,
+      );
+
+      if (!shootingDateTime) {
+        activeViewer.scene.requestRender();
+        return "撮影日時未指定・参考景観";
+      }
+
+      const weatherPromise = loadSkyWeather(
+        shootingDateTime,
+        controller.signal,
+      );
+
+      const julianDate =
+        Cesium.JulianDate.fromIso8601(
+          shootingDateTime,
+        );
+
+      activeViewer.clock.currentTime =
+        julianDate;
+
+      activeViewer.clock.shouldAnimate =
+        false;
+
+      const astronomyKey = [
+        pose.latitude,
+        pose.longitude,
+        pose.heightMeters,
+        shootingDateTime,
+      ].join(":");
+
+      let positions =
+        astronomyCache.get(astronomyKey);
+
+      // fast / high で天体計算結果を共有
+      if (!positions) {
+        positions =
+          await getCelestialPositions(
+            {
+              latitude: pose.latitude,
+              longitude: pose.longitude,
+              ellipsoid_height_m:
+                pose.heightMeters,
+            },
+            shootingDateTime,
+            controller.signal,
+          );
+
+        if (
+          isCancelled() ||
+          activeViewer.isDestroyed()
+        ) {
+          return;
+        }
+
+        setCache(
+          astronomyCache,
+          astronomyKey,
+          positions,
+          MAX_ASTRONOMY_CACHE,
+        );
+      }
+
+      if (
+        isCancelled() ||
+        activeViewer.isDestroyed()
+      ) {
+        return;
+      }
+
+      const weather = await weatherPromise;
+      if (isCancelled() || activeViewer.isDestroyed()) return;
+
+      // 撮影日時と気象予報を反映した空
+      applySkyAppearance(activeViewer, positions.sun, weather);
+
+      // 太陽・月・満ち欠け
+      renderCelestialBodies(
+        activeViewer,
+        [
+          positions.sun,
+          positions.moon,
+        ],
+      );
+
+      // 3Dプレビューと共通のカメラ制御
+      const target =
+        selectTargetCelestialBody(
+          positions,
+          "auto",
+        );
+
+      if (target) {
+        applyCelestialCamera(
+          activeViewer,
+          pose,
+          target,
+        );
+      }
+
+      activeViewer.scene.requestRender();
+      return skyWeatherWarning(weather);
+    }
+
     async function captureStop(
       stop: Stop,
-      mode: QualityMode
+      mode: QualityMode,
     ) {
       if (
         isCancelled() ||
@@ -116,13 +347,15 @@ export default function SceneryThumbnailGenerator({
         return;
       }
 
-      const settings = SCENERY_QUALITY[mode];
+      const activeViewer = viewer;
 
-      const cacheKey = getCacheKey(stop);
+      const settings =
+        SCENERY_QUALITY[mode];
 
-      const cached = imageCache.get(cacheKey);
+      const cacheKey =
+        getStopCacheKey(stop);
 
-      // 高画質画像が存在する場合は再生成しない
+      const cached = getFreshImage(cacheKey);
 
       if (cached?.quality === "high") {
         return;
@@ -136,93 +369,77 @@ export default function SceneryThumbnailGenerator({
 
       try {
         // 描画解像度を切り替える
-
         containerRef.current.style.width =
           `${settings.width}px`;
 
         containerRef.current.style.height =
           `${settings.height}px`;
 
-        viewer.resolutionScale = 1;
+        activeViewer.resolutionScale = 1;
 
-        viewer.resize();
+        activeViewer.resize();
 
-        // 3Dタイルの描画品質を変更
-
+        // 3Dタイルの品質を切り替える
         for (const tileset of tilesets) {
           tileset.maximumScreenSpaceError =
             settings.maximumScreenSpaceError;
         }
 
-        // カメラ位置を設定
+        // 天体・空・撮影者視点を反映
+        const warning = await prepareScene(activeViewer, stop);
 
-        viewer.camera.setView({
-          destination:
-            Cesium.Cartesian3.fromDegrees(
-              stop.longitude,
-              stop.latitude,
-              INITIAL_CAMERA.heightMeters
-            ),
-
-          orientation: {
-            heading: Cesium.Math.toRadians(
-              getCameraHeading(stop.composition)
-            ),
-
-            pitch: Cesium.Math.toRadians(
-              INITIAL_CAMERA.pitchDegrees
-            ),
-
-            roll: Cesium.Math.toRadians(
-              INITIAL_CAMERA.rollDegrees
-            ),
-          },
-        });
-
-        viewer.scene.requestRender();
-
-        // 静止画を取得
-
-        const imageUrl = await captureScenery(
-          viewer,
-          tilesets,
-          {
-            width: settings.width,
-            quality: settings.quality,
-            timeoutMs: settings.timeoutMs,
-            signal: controller.signal,
-          }
-        );
-
-        if (isCancelled()) {
+        if (
+          isCancelled() ||
+          activeViewer.isDestroyed()
+        ) {
           return;
         }
 
-        // キャッシュを更新
+        activeViewer.scene.requestRender();
 
-        imageCache.set(cacheKey, {
-          imageUrl,
-          quality: mode,
-        });
+        // 静止画を取得
+        const rawImage =
+          await captureScenery(
+            activeViewer,
+            tilesets,
+            {
+              width: settings.width,
+              quality: settings.quality,
+              timeoutMs: settings.timeoutMs,
+              signal: controller.signal,
+            },
+          );
 
-        // カード画像を更新
+        if (isCancelled()) return;
+        const imageUrl = await markSkyReference(rawImage, warning ?? "");
+        if (isCancelled()) return;
+
+        setCache(
+          imageCache,
+          cacheKey,
+          {
+            imageUrl,
+            quality: mode,
+            expiresAt: Date.now() + (warning ? 120000 : 300000),
+          },
+          MAX_IMAGE_CACHE,
+        );
 
         callbacksRef.current.onCapture(
           stop.id,
-          imageUrl
+          imageUrl,
         );
 
         const elapsed =
-          (performance.now() - startTime) / 1000;
+          (performance.now() - startTime) /
+          1000;
 
         console.info(
-          `[Scenery] ${stop.name} | ${mode} | ${elapsed.toFixed(2)}s`
+          `[Scenery] ${stop.name} | ${mode} | ${elapsed.toFixed(2)}s`,
         );
 
       } catch (error) {
-        if (isCancelled()) {
-          return;
-        }
+        if (isCancelled()) return;
 
         const message =
           error instanceof Error
@@ -231,40 +448,35 @@ export default function SceneryThumbnailGenerator({
 
         console.warn(
           `[Scenery] ${stop.name} | ${mode}`,
-          message
+          message,
         );
 
-        // 高画質化に失敗しても暫定画像は残す
-
-        if (!imageCache.has(cacheKey)) {
+        // 高画質化に失敗しても暫定画像を残す
+        if (!getFreshImage(cacheKey)) {
           callbacksRef.current.onError?.(
             stop.id,
-            message
+            message,
           );
         }
       }
     }
 
     async function generateThumbnails() {
-      // 生成済み画像を即時表示
-
+      // キャッシュ済み画像を即時表示
       for (const stop of stops) {
-        const cached = imageCache.get(
-          getCacheKey(stop)
-        );
+        const cached = getFreshImage(getStopCacheKey(stop));
 
         if (cached) {
           callbacksRef.current.onCapture(
             stop.id,
-            cached.imageUrl
+            cached.imageUrl,
           );
         }
       }
 
       const needsGeneration = stops.some(
         (stop) =>
-          imageCache.get(getCacheKey(stop))
-            ?.quality !== "high"
+          getFreshImage(getStopCacheKey(stop))?.quality !== "high",
       );
 
       if (
@@ -289,7 +501,11 @@ export default function SceneryThumbnailGenerator({
             fullscreenButton: false,
             infoBox: false,
             selectionIndicator: false,
+
             baseLayer: false,
+
+            skyBox: false,
+            skyAtmosphere: false,
 
             terrainProvider:
               new Cesium.EllipsoidTerrainProvider(),
@@ -301,154 +517,155 @@ export default function SceneryThumbnailGenerator({
                 preserveDrawingBuffer: true,
               },
             },
-          }
+          },
         );
 
         viewer.resolutionScale = 1;
 
+        // WebGLの負荷を抑える
+        viewer.scene.msaaSamples = 1;
+
+        viewer.scene.highDynamicRange = false;
+
+        viewer.scene.postProcessStages
+          .fxaa.enabled = false;
+
+        viewer.scene.globe
+          .showGroundAtmosphere = false;
+
+        viewer.scene.globe
+          .enableLighting = false;
+
+        viewer.scene.globe
+          .depthTestAgainstTerrain = true;
+
         viewer.scene.globe.baseColor =
           Cesium.Color.fromCssColorString(
-            SCENE_OPTIONS.globeBaseColor
+            SCENE_OPTIONS.globeBaseColor,
           );
 
         viewer.scene.backgroundColor =
           Cesium.Color.fromCssColorString(
-            SCENE_OPTIONS.backgroundColor
+            SCENE_OPTIONS.backgroundColor,
           );
 
-        // アンチエイリアス
+        if (viewer.scene.sun) {
+          viewer.scene.sun.show = false;
+        }
 
-        viewer.scene.postProcessStages.fxaa.enabled =
-          true;
-
-        // バックグラウンドViewerの操作を無効化
+        if (viewer.scene.moon) {
+          viewer.scene.moon.show = false;
+        }
 
         viewer.scene.screenSpaceCameraController
           .enableInputs = false;
 
-        // 最初の撮影地点を初期位置にする
-
+        // 最初の撮影地点を初期位置に設定
         const firstStop = stops[0];
 
         if (firstStop) {
-          viewer.camera.setView({
-            destination:
-              Cesium.Cartesian3.fromDegrees(
-                firstStop.longitude,
-                firstStop.latitude,
-                INITIAL_CAMERA.heightMeters
-              ),
-
-            orientation: {
-              heading: Cesium.Math.toRadians(
-                getCameraHeading(
-                  firstStop.composition
-                )
-              ),
-
-              pitch: Cesium.Math.toRadians(
-                INITIAL_CAMERA.pitchDegrees
-              ),
-
-              roll: Cesium.Math.toRadians(
-                INITIAL_CAMERA.rollDegrees
-              ),
-            },
-          });
+          applyShootingCamera(
+            viewer,
+            createShootingCameraPose(
+              firstStop,
+            ),
+          );
         }
 
         // PLATEAUデータを並列読み込み
+        const results =
+          await Promise.allSettled(
+            TILESET_CONFIGS.map(
+              async (config) => {
+                const tileset =
+                  await Cesium.Cesium3DTileset
+                    .fromUrl(
+                      config.urls[DEFAULT_LOD],
+                      {
+                        ...TILESET_OPTIONS,
 
-        const results = await Promise.allSettled(
-          TILESET_CONFIGS.map(async (config) => {
-            const tileset =
-              await Cesium.Cesium3DTileset.fromUrl(
-                config.urls[DEFAULT_LOD],
-                {
-                  ...TILESET_OPTIONS,
+                        maximumScreenSpaceError:
+                          SCENERY_QUALITY.fast
+                            .maximumScreenSpaceError,
+                      },
+                    );
 
-                  maximumScreenSpaceError:
-                    SCENERY_QUALITY.fast
-                      .maximumScreenSpaceError,
+                if (
+                  isCancelled() ||
+                  !viewer ||
+                  viewer.isDestroyed()
+                ) {
+                  tileset.destroy();
+                  return;
                 }
-              );
 
-            if (
-              isCancelled() ||
-              !viewer ||
-              viewer.isDestroyed()
-            ) {
-              tileset.destroy();
-              return;
-            }
-
-            viewer.scene.primitives.add(tileset);
-
-            tilesets.push(tileset);
-
-            tileset.tileFailed.addEventListener(
-              (event) => {
-                console.warn(
-                  `[PLATEAU] ${config.name}`,
-                  event
+                viewer.scene.primitives.add(
+                  tileset,
                 );
-              }
-            );
-          })
-        );
 
-        if (isCancelled()) {
-          return;
-        }
+                tilesets.push(tileset);
+
+                tileset.tileFailed
+                  .addEventListener(
+                    (event) => {
+                      console.warn(
+                        `[PLATEAU] ${config.name}`,
+                        event,
+                      );
+                    },
+                  );
+              },
+            ),
+          );
+
+        if (isCancelled()) return;
 
         if (
           tilesets.length === 0 ||
           results.some(
             (result) =>
-              result.status === "rejected"
+              result.status === "rejected",
           )
         ) {
           throw new Error(
-            "PLATEAU都市モデルの読み込みに失敗しました。"
+            "PLATEAU都市モデルの読み込みに失敗しました。",
           );
         }
 
-        // 第1段階：全地点の暫定画像を生成
-
+        // 第1段階：全地点の暫定画像
         console.info(
-          "[Scenery] Fast generation started"
+          "[Scenery] Fast generation started",
         );
 
         for (const stop of stops) {
-          if (isCancelled()) {
-            return;
-          }
+          if (isCancelled()) return;
 
-          await captureStop(stop, "fast");
+          await captureStop(
+            stop,
+            "fast",
+          );
         }
 
-        // 第2段階：高画質画像に更新
-
+        // 第2段階：全地点の高画質画像
         console.info(
-          "[Scenery] High quality generation started"
+          "[Scenery] High quality generation started",
         );
 
         for (const stop of stops) {
-          if (isCancelled()) {
-            return;
-          }
+          if (isCancelled()) return;
 
-          await captureStop(stop, "high");
+          await captureStop(
+            stop,
+            "high",
+          );
         }
 
         console.info(
-          "[Scenery] Generation completed"
+          "[Scenery] Generation completed",
         );
 
       } catch (error) {
-        if (isCancelled()) {
-          return;
-        }
+        if (isCancelled()) return;
 
         const message =
           error instanceof Error
@@ -456,15 +673,20 @@ export default function SceneryThumbnailGenerator({
             : "3Dモデルの初期化に失敗しました。";
 
         for (const stop of stops) {
-          if (!imageCache.has(getCacheKey(stop))) {
+          if (
+            !getFreshImage(getStopCacheKey(stop))
+          ) {
             callbacksRef.current.onError?.(
               stop.id,
-              message
+              message,
             );
           }
         }
 
-        console.error("[Scenery]", error);
+        console.error(
+          "[Scenery]",
+          error,
+        );
 
       } finally {
         releaseViewer();
@@ -477,7 +699,7 @@ export default function SceneryThumbnailGenerator({
       controller.abort();
       releaseViewer();
     };
-  }, [stops]);
+  }, [stops, date, time]);
 
   return (
     <div

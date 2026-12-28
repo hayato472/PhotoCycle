@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import * as Cesium from "cesium";
 
@@ -23,7 +22,12 @@ import {
 import { captureScenery } from "../utils/sceneryCapture";
 import { getCelestialPositions } from "../service/astronomyApi";
 import { renderCelestialBodies } from "../utils/celestialRenderer";
-import { applySkyAppearance } from "../utils/skyRenderer";
+import {
+  applySkyAppearance,
+  loadSkyWeather,
+  skyWeatherWarning,
+  markSkyReference,
+} from "../utils/skyRenderer";
 
 import {
   selectTargetCelestialBody,
@@ -48,6 +52,7 @@ export default function ShootingPreview3D({
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [skyWarning, setSkyWarning] = useState("");
 
   useEffect(() => {
     onCaptureRef.current = onCapture;
@@ -75,6 +80,12 @@ export default function ShootingPreview3D({
       Cesium.Cesium3DTileset[] = [];
 
     const pose = createShootingCameraPose(stop);
+    let captureWarning = "";
+
+    function setWarning(message: string) {
+      captureWarning = message;
+      if (!cancelled) setSkyWarning(message);
+    }
 
     async function loadCelestialBodies() {
       if (
@@ -83,15 +94,13 @@ export default function ShootingPreview3D({
         !viewer ||
         viewer.isDestroyed()
       ) {
-        console.warn(
-          "[Astronomy] 撮影日時が設定されていません。"
-        );
+        if (!shootingDateTime) setWarning("撮影日時未指定・参考景観");
         return;
       }
 
       try {
-        const positions =
-          await getCelestialPositions(
+        const [positions, weather] = await Promise.all([
+          getCelestialPositions(
             {
               latitude: pose.latitude,
               longitude: pose.longitude,
@@ -99,7 +108,9 @@ export default function ShootingPreview3D({
             },
             shootingDateTime,
             astronomyController.signal,
-          );
+          ),
+          loadSkyWeather(shootingDateTime, astronomyController.signal),
+        ]);
 
         if (
           cancelled ||
@@ -124,12 +135,9 @@ export default function ShootingPreview3D({
           positions.moon
         );
 
-        // 太陽の高度から空の色を決定
-
-        applySkyAppearance(
-          viewer,
-          positions.sun.altitude_deg
-        );
+        // 太陽の位置と気象予報から空のグラデーションを生成。
+        applySkyAppearance(viewer, positions.sun, weather);
+        setWarning(skyWeatherWarning(weather));
 
         console.info(
           "[Sky] Sun altitude:",
@@ -179,6 +187,7 @@ export default function ShootingPreview3D({
           !cancelled &&
           !astronomyController.signal.aborted
         ) {
+          setWarning("天体データ未取得・参考景観");
           console.error(
             "[Astronomy] 天体描画処理に失敗しました。",
             err
@@ -207,7 +216,7 @@ export default function ShootingPreview3D({
         captureController = controller;
 
         try {
-          const imageUrl = await captureScenery(
+          const rawImage = await captureScenery(
             viewer,
             loadedTilesets,
             {
@@ -218,6 +227,8 @@ export default function ShootingPreview3D({
             }
           );
 
+          if (cancelled || controller.signal.aborted) return;
+          const imageUrl = await markSkyReference(rawImage, captureWarning);
           if (
             !cancelled &&
             !controller.signal.aborted
@@ -244,6 +255,7 @@ export default function ShootingPreview3D({
 
       setLoading(true);
       setError("");
+      setWarning("");
 
       try {
         viewer = new Cesium.Viewer(
@@ -520,6 +532,26 @@ export default function ShootingPreview3D({
           <div className="shooting-grid-v second" />
           <div className="shooting-grid-h first" />
           <div className="shooting-grid-h second" />
+        </div>
+      )}
+
+      {!loading && !error && skyWarning && (
+        <div
+          role="status"
+          style={{
+            position: "absolute",
+            bottom: 14,
+            left: 10,
+            padding: "4px 8px",
+            color: "#fff",
+            background: "rgba(0,0,0,0.65)",
+            borderRadius: 4,
+            fontSize: 11,
+            pointerEvents: "none",
+            zIndex: 2,
+          }}
+        >
+          {skyWarning}
         </div>
       )}
 
