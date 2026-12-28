@@ -9,6 +9,10 @@ import {
 
 import { mockPlans } from "../mocks/mockPlans";
 
+import {
+  getShootingDateTime,
+} from "../utils/shootingDateTime";
+
 import "../styles/PlanDetailPage.css";
 
 const PlanMap = lazy(
@@ -362,6 +366,12 @@ export default function PlanDetailPage() {
                           <ShootingPreview3D
                             key={stop.id}
                             stop={stop}
+                            shootingDateTime={
+                              getShootingDateTime(
+                                searchConditions,
+                                stop.arrivalOffset
+                              )
+                            }
                           />
                         </Suspense>
 

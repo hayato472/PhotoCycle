@@ -1,10 +1,8 @@
 
 import { useEffect, useRef, useState } from "react";
-
 import * as Cesium from "cesium";
 
 import "cesium/Build/Cesium/Widgets/widgets.css";
-
 import "../styles/ShootingPreview3D.css";
 
 import type { Stop } from "../mocks/mockPlans";
@@ -14,7 +12,6 @@ import {
   TILESET_OPTIONS,
   SCENE_OPTIONS,
   DEFAULT_LOD,
-  INTERACTIVE_QUALITY,
 } from "../config/plateau";
 
 import {
@@ -24,14 +21,24 @@ import {
 } from "../utils/shootingCamera";
 
 import { captureScenery } from "../utils/sceneryCapture";
+import { getCelestialPositions } from "../service/astronomyApi";
+import { renderCelestialBodies } from "../utils/celestialRenderer";
+import { applySkyAppearance } from "../utils/skyRenderer";
+
+import {
+  selectTargetCelestialBody,
+  applyCelestialCamera,
+} from "../utils/celestialCamera";
 
 type Props = {
   stop: Stop;
+  shootingDateTime?: string | null;
   onCapture?: (imageUrl: string) => void;
 };
 
 export default function ShootingPreview3D({
   stop,
+  shootingDateTime,
   onCapture,
 }: Props) {
   const containerRef =
@@ -40,7 +47,6 @@ export default function ShootingPreview3D({
   const onCaptureRef = useRef(onCapture);
 
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -53,7 +59,7 @@ export default function ShootingPreview3D({
     let viewer: Cesium.Viewer | null = null;
 
     let removeControls: (() => void) | undefined;
-
+    let removeRenderError: (() => void) | undefined;
     let resizeObserver: ResizeObserver | undefined;
 
     let captureTimer:
@@ -62,21 +68,130 @@ export default function ShootingPreview3D({
     let captureController:
       AbortController | undefined;
 
+    const astronomyController =
+      new AbortController();
+
     const loadedTilesets:
       Cesium.Cesium3DTileset[] = [];
 
     const pose = createShootingCameraPose(stop);
 
-    // 操作後の構図を静止画として保存
+    async function loadCelestialBodies() {
+      if (
+        !shootingDateTime ||
+        cancelled ||
+        !viewer ||
+        viewer.isDestroyed()
+      ) {
+        console.warn(
+          "[Astronomy] 撮影日時が設定されていません。"
+        );
+        return;
+      }
+
+      try {
+        const positions =
+          await getCelestialPositions(
+            {
+              latitude: pose.latitude,
+              longitude: pose.longitude,
+              ellipsoid_height_m: pose.heightMeters,
+            },
+            shootingDateTime,
+            astronomyController.signal,
+          );
+
+        if (
+          cancelled ||
+          !viewer ||
+          viewer.isDestroyed()
+        ) {
+          return;
+        }
+
+        console.info(
+          "[Astronomy] Shooting time:",
+          shootingDateTime
+        );
+
+        console.info(
+          "[Astronomy] Sun:",
+          positions.sun
+        );
+
+        console.info(
+          "[Astronomy] Moon:",
+          positions.moon
+        );
+
+        // 太陽の高度から空の色を決定
+
+        applySkyAppearance(
+          viewer,
+          positions.sun.altitude_deg
+        );
+
+        console.info(
+          "[Sky] Sun altitude:",
+          positions.sun.altitude_deg
+        );
+
+        // 太陽と月を描画
+
+        renderCelestialBodies(viewer, [
+          positions.sun,
+          positions.moon,
+        ]);
+
+        // 撮影対象の天体を選択
+
+        const target =
+          selectTargetCelestialBody(
+            positions,
+            "auto"
+          );
+
+        if (target) {
+          applyCelestialCamera(
+            viewer,
+            pose,
+            target
+          );
+
+          console.info(
+            "[CelestialCamera] Target:",
+            target.body,
+            "Azimuth:",
+            target.azimuth_deg,
+            "Altitude:",
+            target.altitude_deg
+          );
+        } else {
+          console.warn(
+            "[CelestialCamera] 地平線上に対象天体がありません。"
+          );
+        }
+
+        viewer.scene.requestRender();
+
+      } catch (err) {
+        if (
+          !cancelled &&
+          !astronomyController.signal.aborted
+        ) {
+          console.error(
+            "[Astronomy] 天体描画処理に失敗しました。",
+            err
+          );
+        }
+      }
+    }
 
     function scheduleCapture() {
       clearTimeout(captureTimer);
-
       captureController?.abort();
 
-      if (!onCaptureRef.current) {
-        return;
-      }
+      if (!onCaptureRef.current) return;
 
       captureTimer = setTimeout(async () => {
         if (
@@ -89,7 +204,6 @@ export default function ShootingPreview3D({
         }
 
         const controller = new AbortController();
-
         captureController = controller;
 
         try {
@@ -126,9 +240,7 @@ export default function ShootingPreview3D({
     }
 
     async function initialize() {
-      if (!containerRef.current) {
-        return;
-      }
+      if (!containerRef.current) return;
 
       setLoading(true);
       setError("");
@@ -150,6 +262,9 @@ export default function ShootingPreview3D({
 
             baseLayer: false,
 
+            skyBox: false,
+            skyAtmosphere: false,
+
             terrainProvider:
               new Cesium.EllipsoidTerrainProvider(),
 
@@ -163,16 +278,39 @@ export default function ShootingPreview3D({
           }
         );
 
-        // 高画質描画
+        // 描画エラーの監視
 
-        viewer.resolutionScale =
-          INTERACTIVE_QUALITY.resolutionScale;
+        removeRenderError =
+          viewer.scene.renderError.addEventListener(
+            (_scene, err) => {
+              console.error(
+                "[Cesium Render Error]",
+                err
+              );
 
-        viewer.scene.msaaSamples =
-          INTERACTIVE_QUALITY.msaaSamples;
+              if (!cancelled) {
+                setError("3D描画エラーが発生しました。");
+                setLoading(false);
+              }
+            }
+          );
+
+        // GPU負荷を一時的に軽減
+
+        viewer.resolutionScale = 1.0;
+        viewer.scene.msaaSamples = 1;
 
         viewer.scene.postProcessStages.fxaa.enabled =
-          true;
+          false;
+
+        viewer.scene.highDynamicRange = false;
+
+        // 大気描画を無効化
+
+        viewer.scene.globe.showGroundAtmosphere =
+          false;
+
+        viewer.scene.globe.enableLighting = false;
 
         viewer.scene.globe.baseColor =
           Cesium.Color.fromCssColorString(
@@ -184,16 +322,44 @@ export default function ShootingPreview3D({
             SCENE_OPTIONS.backgroundColor
           );
 
-        // Cesium標準の移動操作を停止
+        if (viewer.scene.sun) {
+          viewer.scene.sun.show = false;
+        }
+
+        if (viewer.scene.moon) {
+          viewer.scene.moon.show = false;
+        }
+
+        if (shootingDateTime) {
+          viewer.clock.currentTime =
+            Cesium.JulianDate.fromIso8601(
+              shootingDateTime
+            );
+
+          viewer.clock.shouldAnimate = false;
+        }
+
+        viewer.scene.globe.depthTestAgainstTerrain =
+          true;
 
         viewer.scene.screenSpaceCameraController
           .enableInputs = false;
 
-        // 地上目線・初期画角を設定
-
         applyShootingCamera(viewer, pose);
 
-        // PLATEAU LOD2の読み込み
+        // 天体の取得・描画・カメラ設定
+
+        await loadCelestialBodies();
+
+        if (
+          cancelled ||
+          !viewer ||
+          viewer.isDestroyed()
+        ) {
+          return;
+        }
+
+        // PLATEAU LOD2を読み込む
 
         const results = await Promise.allSettled(
           TILESET_CONFIGS.map(async (config) => {
@@ -202,10 +368,7 @@ export default function ShootingPreview3D({
                 config.urls[DEFAULT_LOD],
                 {
                   ...TILESET_OPTIONS,
-
-                  maximumScreenSpaceError:
-                    INTERACTIVE_QUALITY
-                      .maximumScreenSpaceError,
+                  maximumScreenSpaceError: 24,
                 }
               );
 
@@ -258,7 +421,7 @@ export default function ShootingPreview3D({
           );
         }
 
-        // 撮影位置を再設定
+        // 天体を基準としたカメラ位置を維持
 
         applyShootingCamera(viewer, pose);
 
@@ -273,8 +436,6 @@ export default function ShootingPreview3D({
             }
           );
 
-        // 画面サイズ変更への対応
-
         resizeObserver = new ResizeObserver(() => {
           if (
             !cancelled &&
@@ -282,7 +443,6 @@ export default function ShootingPreview3D({
             !viewer.isDestroyed()
           ) {
             viewer.resize();
-
             applyShootingCamera(viewer, pose);
           }
         });
@@ -318,6 +478,8 @@ export default function ShootingPreview3D({
     return () => {
       cancelled = true;
 
+      astronomyController.abort();
+
       clearTimeout(captureTimer);
 
       captureController?.abort();
@@ -325,6 +487,7 @@ export default function ShootingPreview3D({
       resizeObserver?.disconnect();
 
       removeControls?.();
+      removeRenderError?.();
 
       if (viewer && !viewer.isDestroyed()) {
         viewer.destroy();
@@ -337,6 +500,7 @@ export default function ShootingPreview3D({
     stop.latitude,
     stop.longitude,
     stop.composition,
+    shootingDateTime,
   ]);
 
   return (
@@ -347,8 +511,6 @@ export default function ShootingPreview3D({
         ref={containerRef}
       />
 
-      {/* 固定ファインダー・三分割線 */}
-
       {!loading && !error && (
         <div
           className="shooting-viewfinder"
@@ -356,7 +518,6 @@ export default function ShootingPreview3D({
         >
           <div className="shooting-grid-v first" />
           <div className="shooting-grid-v second" />
-
           <div className="shooting-grid-h first" />
           <div className="shooting-grid-h second" />
         </div>
@@ -365,7 +526,6 @@ export default function ShootingPreview3D({
       {loading && (
         <div className="shooting-preview-overlay">
           <div className="shooting-preview-spinner" />
-
           <strong>
             3D都市モデルを読み込んでいます
           </strong>

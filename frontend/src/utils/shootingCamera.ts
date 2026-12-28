@@ -12,7 +12,7 @@ export const SHOOTING_CAMERA = {
   temporaryGroundHeightMeters: 40,
 
   minFocalLength: 24,
-  maxFocalLength: 120,
+  maxFocalLength: 300,
   defaultFocalLength: 35,
 
   defaultPitchDegrees: 0,
