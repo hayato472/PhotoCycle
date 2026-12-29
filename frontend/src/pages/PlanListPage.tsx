@@ -21,7 +21,7 @@ export default function PlanListPage() {
       <header className="plan-list-header">
         <button
           type="button"
-          onClick={() => navigate("/search")}
+          onClick={() => navigate("/search", { state: location.state })}
           aria-label="撮影条件の設定に戻る"
         >
           ←
@@ -99,7 +99,7 @@ export default function PlanListPage() {
         <button
           type="button"
           className="plan-change-button"
-          onClick={() => navigate("/search")}
+          onClick={() => navigate("/search", { state: location.state })}
         >
           撮影条件を変更する
         </button>

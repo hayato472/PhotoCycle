@@ -36,7 +36,12 @@ import {
   applyCelestialCamera,
 } from "../utils/celestialCamera";
 
+import type {
+  CelestialPreference,
+} from "../utils/celestialCamera";
+
 type Props = {
+  targetBody?: CelestialPreference;
   stop: Stop;
   shootingDateTime?: string | null;
   onCapture?: (imageUrl: string) => void;
@@ -44,6 +49,7 @@ type Props = {
 
 export default function ShootingPreview3D({
   stop,
+  targetBody = "auto",
   shootingDateTime,
   onCapture,
 }: Props) {
@@ -165,7 +171,7 @@ export default function ShootingPreview3D({
         const target =
           selectTargetCelestialBody(
             positions,
-            "auto"
+            targetBody
           );
 
         if (target) {
@@ -184,6 +190,18 @@ export default function ShootingPreview3D({
             target.altitude_deg
           );
         } else {
+          const targetLabel =
+            targetBody === "sun"
+              ? "太陽"
+              : targetBody === "moon"
+                ? "月"
+                : "撮影対象の天体";
+
+          setWarning([
+            skyWeatherWarning(weather),
+            `${targetLabel}は地平線より下にあります`,
+          ].filter(Boolean).join(" / "));
+
           console.warn(
             "[CelestialCamera] 地平線上に対象天体がありません。"
           );
@@ -547,6 +565,7 @@ export default function ShootingPreview3D({
     stop.longitude,
     stop.composition,
     shootingDateTime,
+    targetBody,
   ]);
 
   return (

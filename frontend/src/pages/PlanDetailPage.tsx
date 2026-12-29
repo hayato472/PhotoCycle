@@ -261,6 +261,9 @@ function PlanDetailContent() {
                             ].join(":")}
                             stop={stop}
                             shootingDateTime={shootingDateTime}
+                             targetBody={
+                               searchConditions?.targetBody ?? "auto"
+                             }
                           />
                         </Suspense>
 

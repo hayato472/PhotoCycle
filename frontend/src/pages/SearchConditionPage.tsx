@@ -1,12 +1,41 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+
+import type {
+  CelestialPreference,
+} from "../utils/celestialCamera";
 import "../styles/SearchConditionPage.css";
 
 type LocationType = "gps" | "search" | "map";
 
 export default function SearchConditionPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const previousConditions =
+    location.state?.searchConditions ??
+    location.state;
+
+  const previousTarget = previousConditions?.targetBody;
+
+  const [targetBody, setTargetBody] =
+    useState<CelestialPreference>(
+      previousTarget === "sun" ||
+      previousTarget === "moon"
+        ? previousTarget
+        : "auto"
+    );
+
+  const targetOptions: {
+    id: CelestialPreference;
+    label: string;
+    icon: string;
+  }[] = [
+    { id: "sun", label: "太陽", icon: "☀" },
+    { id: "moon", label: "月", icon: "☾" },
+    { id: "auto", label: "おまかせ", icon: "✧" },
+  ];
 
   const [locationType, setLocationType] =
     useState<LocationType>("gps");
@@ -73,6 +102,37 @@ export default function SearchConditionPage() {
         <p className="search-description">
           出発地点や移動手段を設定しよう。
         </p>
+
+        {/* 撮影対象 */}
+
+        <section className="search-section">
+          <h2>何を撮りたい？</h2>
+
+          <div className="celestial-options">
+            {targetOptions.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`celestial-option ${
+                  targetBody === item.id
+                    ? "selected"
+                    : ""
+                }`}
+                aria-pressed={targetBody === item.id}
+                onClick={() => setTargetBody(item.id)}
+              >
+                <span
+                  className="celestial-option-icon"
+                  aria-hidden="true"
+                >
+                  {item.icon}
+                </span>
+
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         {/* 出発地点 */}
 
@@ -246,6 +306,7 @@ export default function SearchConditionPage() {
           onClick={() => {
             navigate("/calculating", {
               state: {
+                targetBody,
                 locationType,
                 locationName,
                 walk: true,

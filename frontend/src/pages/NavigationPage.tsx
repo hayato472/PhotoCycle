@@ -15,6 +15,10 @@ import {
 import { mockPlans } from "../mocks/mockPlans";
 import type { Plan } from "../mocks/mockPlans";
 
+import {
+  getShootingDateTime,
+} from "../utils/shootingDateTime";
+
 import "../styles/NavigationPage.css";
 
 const ShootingPreview3D = lazy(
@@ -525,6 +529,15 @@ export default function NavigationPage() {
             >
               <ShootingPreview3D
                 stop={currentStop}
+                targetBody={
+                  searchConditions?.targetBody ?? "auto"
+                }
+                shootingDateTime={
+                  getShootingDateTime(
+                    searchConditions,
+                    currentStop.arrivalOffset
+                  )
+                }
               />
             </Suspense>
 

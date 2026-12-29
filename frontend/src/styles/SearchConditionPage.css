@@ -429,3 +429,60 @@
     font-size: 14px;
   }
 }
+
+
+/* 撮影対象 */
+
+.celestial-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.celestial-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+
+  min-width: 0;
+  min-height: 100px;
+  padding: 14px 6px;
+
+  color: #D0D4DE;
+  background: #1C232D;
+
+  border: 1px solid #42454F;
+  border-radius: 14px;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.celestial-option-icon {
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.celestial-option.selected {
+  color: #F2F0ED;
+  background: #353345;
+  border-color: #ACA3C4;
+}
+
+.celestial-option.selected .celestial-option-icon {
+  color: #D7CBEF;
+}
+
+.celestial-option:focus-visible {
+  outline: 2px solid #ACA3C4;
+  outline-offset: 3px;
+}
