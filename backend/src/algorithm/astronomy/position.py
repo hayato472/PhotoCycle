@@ -1,4 +1,5 @@
 import math
+from threading import local
 from datetime import datetime, timezone
 from collections.abc import Sequence
 
@@ -37,6 +38,22 @@ class CelestialPositionCalculator:
             )
 
         self.repository = repository
+        self._time_cache = local()
+
+    def _skyfield_times(self, timescale, utc_datetimes):
+        # Skyfield computes rotation matrices lazily. Keep one instant per
+        # thread, without retaining large time series or observer data.
+        if len(utc_datetimes) != 1:
+            return timescale.from_datetimes(utc_datetimes)
+
+        instant = utc_datetimes[0]
+        cached = getattr(self._time_cache, "entry", None)
+        if cached is not None and cached[0] is timescale and cached[1] == instant:
+            return cached[2]
+
+        times = timescale.from_datetimes(utc_datetimes)
+        self._time_cache.entry = (timescale, instant, times)
+        return times
 
     @staticmethod
     def _validate_observer(
@@ -192,9 +209,7 @@ class CelestialPositionCalculator:
         ephemeris = self.repository.ephemeris
         timescale = self.repository.timescale
 
-        times = timescale.from_datetimes(
-            utc_datetimes
-        )
+        times = self._skyfield_times(timescale, utc_datetimes)
 
         self._validate_coverage(times)
 

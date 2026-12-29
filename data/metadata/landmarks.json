@@ -1,0 +1,20 @@
+{
+  "source": [
+    "PLATEAU",
+    "OpenStreetMap",
+    "GSI DEM5A",
+    "synthetic_geometry"
+  ],
+  "plateau_count": 10,
+  "synthetic_count": 1,
+  "manual_match_count": 2,
+  "synthetic_mesh_sha256": "d42a37383063c4a36d0d22e40cb1eba107d5a1babf7ccb8eedd07518b13d1de4",
+  "mesh_sha256": "8713e9bcf81a2a30895ec88201f20aa536422281fae2af4b2a1df1e36bd13f47",
+  "osm_sha256": "f4ffc09f83150e78e522ee758558bfadabe0aa5818ea54990f99a281d7dcb776",
+  "output_sha256": "a6779b49bb11cf91a5a4f3f2b3db2976806e78c681eed17739a3b75694c42b67",
+  "target_count": 11,
+  "accepted_count": 11,
+  "review_count": 0,
+  "geometry_method": "union_of_projected_mesh_triangles",
+  "manual_geometry_verified": false
+}

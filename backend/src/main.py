@@ -41,6 +41,9 @@ from src.controller.elevation_controller import (
     router as elevation_router,
 )
 
+from src.repository.landmark_repository import LandmarkRepository
+from src.service.shooting_search_service import ShootingSearchService
+from src.controller.shooting_controller import router as shooting_router
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -58,9 +61,10 @@ async def lifespan(app: FastAPI):
 
     app.state.candidate_service = None
     app.state.weather_service = None
-
+    app.state.shooting_service = None
     ephemeris_repository = None
     vertical_converter = None
+    building_mesh = None
 
     try:
 
@@ -275,7 +279,61 @@ async def lifespan(app: FastAPI):
         )
 
         logger.info("Weather service configured")
+        # ==========================
+        # Shooting Search Service
+        # ==========================
 
+        if (
+            building_mesh is not None
+            and app.state.candidate_service is not None
+            and app.state.celestial_visibility_service is not None
+        ):
+
+            try:
+
+                landmark_repository = LandmarkRepository(
+                    landmark_path=settings.landmark_path,
+                    metadata_path=settings.landmark_metadata_path,
+                    mesh_path=settings.building_mesh_path,
+                    building_mesh=building_mesh,
+                )
+
+                landmark_repository.load()
+
+                app.state.shooting_service = (
+                    ShootingSearchService(
+                        candidate_service=(
+                            app.state.candidate_service
+                        ),
+                        landmark_repository=landmark_repository,
+                        celestial_visibility_service=(
+                            app.state.celestial_visibility_service
+                        ),
+                        weather_service=(
+                            app.state.weather_service
+                        ),
+                    )
+                )
+
+                logger.info(
+                    "Shooting search service ready. "
+                    "Landmarks: %d",
+                    landmark_repository.count,
+                )
+
+            except FileNotFoundError:
+
+                logger.warning(
+                    "Landmark data files are missing. "
+                    "Shooting search API is unavailable."
+                )
+
+        else:
+
+            logger.warning(
+                "Shooting search dependencies "
+                "are unavailable."
+            )
         logger.info(
             "PhotoCycle backend initialization completed"
         )
@@ -291,6 +349,8 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
+
+        app.state.shooting_service = None
 
         if app.state.weather_service is not None:
             app.state.weather_service.close()
@@ -323,13 +383,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-
 app.include_router(visibility_router)
 app.include_router(astronomy_router)
 app.include_router(celestial_visibility_router)
 app.include_router(elevation_router)
 app.include_router(candidate_router)
 app.include_router(weather_router)
+app.include_router(shooting_router)
 
 
 @app.get("/api/health")

@@ -2,7 +2,8 @@
 
 import numpy as np
 
-from shapely.geometry import Point, Polygon, LineString
+from shapely import covers, linestrings
+from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
@@ -202,65 +203,30 @@ class RayCoverageEvaluator:
             result[upward] = True
             return result
 
-        for index in np.flatnonzero(
-            directions[:, 2] > 0.0
-        ):
+        # Preserve scalar operation order and the original index of each ray.
+        indices = np.flatnonzero(directions[:, 2] > 0.0)
+        rays = directions[indices]
+        norms = np.hypot(rays[:, 0], rays[:, 1])
+        vertical = norms <= 1e-12
+        result[indices[vertical]] = True
+        indices = indices[~vertical]
+        rays = directions[indices]
+        horizontal = height_difference * norms[~vertical] / rays[:, 2]
+        valid = np.isfinite(horizontal) & (horizontal <= self.MAX_HORIZONTAL_DISTANCE_M)
+        indices = indices[valid]
+        if not indices.size:
+            return result
 
-            direction = directions[index]
-
-            horizontal_norm = np.hypot(
-                direction[0],
-                direction[1],
-            )
-
-            # A vertical ray remains at its origin.
-            if horizontal_norm <= 1e-12:
-                result[index] = True
-                continue
-
-            horizontal_distance = (
-                height_difference
-                * horizontal_norm
-                / direction[2]
-            )
-
-            if (
-                not np.isfinite(horizontal_distance)
-                or horizontal_distance
-                > self.MAX_HORIZONTAL_DISTANCE_M
-            ):
-                continue
-
-            distance = (
-                height_difference / direction[2]
-            )
-
-            endpoint = (
-                origin[:2]
-                + distance * direction[:2]
-            )
-
-            if np.array_equal(
-                endpoint,
-                origin[:2],
-            ):
-                result[index] = True
-                continue
-
-            segment = LineString(
-                [
-                    origin_xy,
-                    (
-                        float(endpoint[0]),
-                        float(endpoint[1]),
-                    ),
-                ]
-            )
-
-            result[index] = (
-                self.prepared_region.covers(
-                    segment
-                )
-            )
+        rays = directions[indices]
+        distance = height_difference / rays[:, 2]
+        endpoints = origin[:2] + distance[:, None] * rays[:, :2]
+        stationary = np.all(endpoints == origin[:2], axis=1)
+        result[indices[stationary]] = True
+        moving = indices[~stationary]
+        if moving.size:
+            segments = np.empty((moving.size, 2, 2), dtype=np.float64)
+            segments[:, 0] = origin_xy
+            segments[:, 1] = endpoints[~stationary]
+            result[moving] = covers(self.region, linestrings(segments))
 
         return result

@@ -1,0 +1,216 @@
+"""Perspective bounds of a complete landmark triangle mesh."""
+
+from dataclasses import dataclass
+import math
+
+import numpy as np
+
+from src.algorithm.composition.camera_projection import (
+    CameraFrame,
+    world_to_camera,
+    project_camera_coordinates,
+)
+
+from src.algorithm.composition.triangle_clipping import (
+    DEFAULT_NEAR_PLANE,
+)
+
+from src.utils.numeric_validation import (
+    validate_real_scalar,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class LandmarkProjectionBounds:
+    """Bounds of the complete mesh in image coordinates."""
+
+    min_x: float
+    min_y: float
+    max_x: float
+    max_y: float
+
+    minimum_forward_depth: float
+
+    referenced_vertex_count: int
+    triangle_count: int
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+
+        return (
+            self.min_x,
+            self.min_y,
+            self.max_x,
+            self.max_y,
+        )
+
+    @property
+    def width(self) -> float:
+
+        return self.max_x - self.min_x
+
+    @property
+    def height(self) -> float:
+
+        return self.max_y - self.min_y
+
+
+def calculate_landmark_projection_bounds(
+    frame: CameraFrame,
+    vertices,
+    faces,
+    near_plane: float = DEFAULT_NEAR_PLANE,
+) -> LandmarkProjectionBounds:
+    """Calculate bounds without clipping or mesh simplification."""
+
+    near_plane = validate_real_scalar(
+        near_plane,
+        "near_plane",
+    )
+
+    if near_plane <= 0.0:
+
+        raise ValueError(
+            "near_plane must be positive"
+        )
+
+    if (
+        np.ma.isMaskedArray(vertices)
+        or np.ma.isMaskedArray(faces)
+    ):
+
+        raise ValueError(
+            "Masked mesh arrays are not supported"
+        )
+
+    vertices = np.asarray(vertices)
+    faces = np.asarray(faces)
+
+    if (
+        vertices.ndim != 2
+        or vertices.shape[1] != 3
+        or len(vertices) == 0
+    ):
+
+        raise ValueError(
+            "Expected non-empty Nx3 vertices"
+        )
+
+    if vertices.dtype.kind not in "iuf":
+
+        raise ValueError(
+            "Vertices must contain real numbers"
+        )
+
+    vertices = vertices.astype(
+        np.float64,
+        copy=False,
+    )
+
+    if not np.isfinite(vertices).all():
+
+        raise ValueError(
+            "Non-finite mesh vertices"
+        )
+
+    if (
+        faces.ndim != 2
+        or faces.shape[1] != 3
+        or len(faces) == 0
+    ):
+
+        raise ValueError(
+            "Expected non-empty Mx3 faces"
+        )
+
+    if faces.dtype.kind not in "iu":
+
+        raise ValueError(
+            "Faces must contain integer indices"
+        )
+
+    if (
+        np.any(faces < 0)
+        or np.any(faces >= len(vertices))
+    ):
+
+        raise ValueError(
+            "Mesh face index out of range"
+        )
+
+    referenced_indices = np.unique(
+        faces.reshape(-1)
+    )
+
+    referenced_vertices = vertices[
+        referenced_indices
+    ]
+
+    camera_coordinates = world_to_camera(
+        frame,
+        referenced_vertices,
+    )
+
+    if not np.isfinite(camera_coordinates).all():
+
+        raise ValueError(
+            "Non-finite camera coordinates"
+        )
+
+    minimum_depth = float(
+        camera_coordinates[:, 2].min()
+    )
+
+    # Do not silently clip any part of the mesh.
+
+    if minimum_depth <= near_plane:
+
+        raise ValueError(
+            "Complete landmark is outside "
+            "the forward projection domain"
+        )
+
+    projected = project_camera_coordinates(
+        camera_coordinates,
+        near_plane=near_plane,
+    )
+
+    if not np.isfinite(projected).all():
+
+        raise ValueError(
+            "Non-finite landmark projection"
+        )
+
+    minimum = projected.min(axis=0)
+    maximum = projected.max(axis=0)
+
+    min_x = float(minimum[0])
+    min_y = float(minimum[1])
+    max_x = float(maximum[0])
+    max_y = float(maximum[1])
+
+    width = max_x - min_x
+    height = max_y - min_y
+
+    if (
+        not math.isfinite(width)
+        or not math.isfinite(height)
+        or width <= 0.0
+        or height <= 0.0
+    ):
+
+        raise ValueError(
+            "Degenerate landmark projection bounds"
+        )
+
+    return LandmarkProjectionBounds(
+        min_x=min_x,
+        min_y=min_y,
+        max_x=max_x,
+        max_y=max_y,
+        minimum_forward_depth=minimum_depth,
+        referenced_vertex_count=int(
+            len(referenced_indices)
+        ),
+        triangle_count=int(len(faces)),
+    )
