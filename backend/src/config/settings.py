@@ -126,6 +126,28 @@ class Settings(BaseSettings):
     def candidate_metadata_path(self) -> Path:
         return self.resolved_data_dir / "metadata" / "candidates.json"
 
+    # Landmarks
+
+    @property
+    def landmark_data_dir(self) -> Path:
+        return self.resolved_data_dir / "processed" / "landmarks"
+
+    @property
+    def landmark_path(self) -> Path:
+        return self.landmark_data_dir / "landmarks.json"
+
+    @property
+    def landmark_metadata_path(self) -> Path:
+        return self.resolved_data_dir / "metadata" / "landmarks.json"
+
+    @property
+    def cosmo_clock_mesh_path(self) -> Path:
+        return self.landmark_data_dir / "cosmo_clock_21.npz"
+
+    @property
+    def cosmo_clock_metadata_path(self) -> Path:
+        return self.resolved_data_dir / "metadata" / "cosmo_clock_21.json"
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

@@ -1,0 +1,72 @@
+{
+  "landmark_id": "cosmo_clock_21",
+  "name": "コスモクロック21",
+  "geometry_source": "synthetic_geometry",
+  "geometry_verified": false,
+  "approximate": true,
+  "horizontal_crs": "EPSG:6677",
+  "coordinate_system": "local_projected",
+  "coordinate_order": [
+    "east",
+    "north",
+    "up"
+  ],
+  "coordinate_unit": "metre",
+  "origin": {
+    "latitude": 35.455,
+    "longitude": 139.635,
+    "height": 0.0,
+    "projected_east": -18002.90458577823,
+    "projected_north": -60445.78687835284
+  },
+  "position": {
+    "latitude": 35.45537430629613,
+    "longitude": 139.63676722592388,
+    "local_east_m": 160.49561685,
+    "local_north_m": 41.20414792,
+    "ground_elevation_m": 3.473868237876795
+  },
+  "parameters": {
+    "total_height_m": 112.5,
+    "wheel_diameter_m": 100.0,
+    "wheel_width_m": 4.0,
+    "wheel_grid_azimuth_deg": 5.175000713376676,
+    "hub_height_m": 61.3,
+    "gondola_count": 60,
+    "spoke_count_per_ring": 30
+  },
+  "statistics": {
+    "parts": 515,
+    "vertices": 8734,
+    "triangles": 15408,
+    "bounds_min": [
+      149.55627337732378,
+      -9.877351176470775,
+      3.133898170701089
+    ],
+    "bounds_max": [
+      171.43496032267623,
+      92.28564701647076,
+      115.9738682378768
+    ]
+  },
+  "sources": {
+    "position": "OpenStreetMap way 363854124",
+    "orientation": "OSM minimum rotated rectangle",
+    "elevation": "GSI DEM5A median of 9 samples",
+    "dimensions": "provisional parameters",
+    "osm_height_m": 112.0
+  },
+  "limitations": {
+    "dimensions_verified": false,
+    "orientation_verified": false,
+    "vertical_epoch_verified": false,
+    "gondola_positions_verified": false,
+    "structural_dimensions_verified": false
+  },
+  "file": {
+    "name": "cosmo_clock_21.npz",
+    "size_bytes": 165421,
+    "sha256": "d42a37383063c4a36d0d22e40cb1eba107d5a1babf7ccb8eedd07518b13d1de4"
+  }
+}

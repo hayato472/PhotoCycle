@@ -1,0 +1,75 @@
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    AwareDatetime,
+)
+
+from src.model.astronomy import CelestialBody
+
+from src.algorithm.visibility.disk_sampling import (
+    SamplingQuality,
+)
+
+
+class ShootingRequestBase(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+    )
+
+    body: CelestialBody
+
+    datetime_value: AwareDatetime
+
+    quality: SamplingQuality = (
+        SamplingQuality.STANDARD
+    )
+
+
+class ShootingEvaluateRequest(ShootingRequestBase):
+
+    candidate_id: str = Field(
+        min_length=1,
+        max_length=128,
+    )
+
+    landmark_id: str = Field(
+        min_length=1,
+        max_length=128,
+    )
+
+
+class ShootingSearchRequest(ShootingRequestBase):
+
+    latitude: float = Field(
+        ge=-90,
+        le=90,
+        strict=True,
+    )
+
+    longitude: float = Field(
+        ge=-180,
+        le=180,
+        strict=True,
+    )
+
+    radius_m: float = Field(
+        default=2000.0,
+        gt=0,
+        le=10000,
+        strict=True,
+    )
+
+    landmark_ids: list[str] | None = Field(
+        default=None,
+        max_length=11,
+    )
+
+    limit: int = Field(
+        default=20,
+        ge=1,
+        le=50,
+        strict=True,
+    )

@@ -1,0 +1,782 @@
+from dataclasses import asdict
+from datetime import datetime
+from time import perf_counter
+
+import numpy as np
+
+from src.model.astronomy import CelestialBody, Observer
+
+from src.algorithm.composition.angular_geometry import (
+    calculate_angular_bounds,
+)
+
+from src.algorithm.composition.celestial_composition import (
+    evaluate_composition,
+)
+
+from src.algorithm.composition.conservative_filter import (
+    conservative_composition_mask,
+)
+
+from src.algorithm.visibility.celestial_disk import (
+    CelestialDisk,
+)
+
+from src.algorithm.visibility.disk_sampling import (
+    SamplingQuality,
+    sample_disk,
+)
+
+from src.algorithm.visibility.celestial_visibility import (
+    CelestialVisibilityEngine,
+)
+
+from src.algorithm.visibility.composite_raycasting import (
+    CompositeRaycastingEngine,
+)
+
+from src.algorithm.visibility.landmark_visibility import (
+    LandmarkVisibilityEngine,
+)
+
+from src.algorithm.scoring.shooting_score import (
+    calculate_shooting_score,
+    calculate_location_score,
+)
+
+from src.algorithm.scoring.weather_score import (
+    calculate_weather_score,
+)
+
+from src.client.open_meteo_client import (
+    WeatherProviderError,
+)
+
+from src.service.weather_service import (
+    WeatherForecastRangeError,
+)
+
+
+class ShootingSearchService:
+
+    MAX_CANDIDATES = 10000
+    MAX_RESULTS = 50
+
+    def __init__(
+        self,
+        candidate_service,
+        landmark_repository,
+        celestial_visibility_service,
+        weather_service=None,
+    ):
+
+        self.candidates = candidate_service
+        self.landmarks = landmark_repository
+        self.celestial = celestial_visibility_service
+        self.weather = weather_service
+
+        self.astronomy = self.celestial.astronomy
+        self.converter = self.celestial.converter
+
+        city_engine = self.celestial.visibility.engine
+
+        landmarks = self.landmarks.get_all()
+
+        self.composite_engine = CompositeRaycastingEngine(
+            city_engine=city_engine,
+            landmarks=landmarks,
+        )
+
+        self.celestial_engine = CelestialVisibilityEngine(
+            self.composite_engine
+        )
+
+        self.landmark_engine = LandmarkVisibilityEngine(
+            city_engine=city_engine,
+            landmarks=landmarks,
+        )
+
+    @property
+    def is_ready(self):
+
+        return (
+            self.candidates.is_ready
+            and self.landmarks.is_loaded
+            and self.celestial.is_ready
+        )
+
+    def get_landmarks(self):
+
+        results = []
+
+        for landmark in self.landmarks.get_all():
+
+            latitude, longitude, elevation = (
+                self.converter.local_to_geographic(
+                    landmark.center
+                )
+            )
+
+            results.append({
+                "landmark_id": landmark.landmark_id,
+                "name": landmark.name,
+                "latitude": latitude,
+                "longitude": longitude,
+                "height_m": landmark.height_m,
+                "center_elevation_m": elevation,
+                "geometry_source": landmark.geometry_source,
+                "geometry_verified": landmark.geometry_verified,
+                "lod": landmark.lod,
+            })
+
+        return results
+
+    def _get_origin(self, candidate):
+
+        return self.converter.geographic_to_local(
+            candidate.latitude,
+            candidate.longitude,
+            candidate.orthometric_height_m,
+        )
+
+    def _get_position(
+        self,
+        candidate,
+        body,
+        datetime_value,
+    ):
+
+        return self.astronomy.get_position(
+            body=body,
+            observer=Observer(
+                latitude=candidate.latitude,
+                longitude=candidate.longitude,
+                ellipsoid_height_m=(
+                    candidate.ellipsoid_height_m
+                ),
+            ),
+            datetime_value=datetime_value,
+        )
+
+    def _get_grid_azimuth(
+        self,
+        candidate,
+        position,
+    ):
+
+        return self.converter.true_to_grid_azimuth(
+            candidate.latitude,
+            candidate.longitude,
+            position.azimuth_deg,
+        )
+
+    def _get_composition(
+        self,
+        origin,
+        landmark,
+        position,
+        grid_azimuth,
+    ):
+
+        bounds = calculate_angular_bounds(
+            observer=origin,
+            vertices=landmark.vertices,
+        )
+
+        return evaluate_composition(
+            bounds=bounds,
+            celestial_grid_azimuth_deg=grid_azimuth,
+            celestial_altitude_deg=position.altitude_deg,
+            angular_diameter_deg=(
+                position.angular_diameter_deg
+            ),
+        )
+
+    def _get_weather(self, datetime_value):
+
+        if self.weather is None:
+            return None
+
+        try:
+
+            return self.weather.get_weather(
+                datetime_value
+            )
+
+        except (
+            WeatherProviderError,
+            WeatherForecastRangeError,
+        ):
+
+            return None
+
+    def _get_celestial_visibility(
+        self,
+        candidate,
+        origin,
+        position,
+        grid_azimuth,
+        quality,
+    ):
+
+        disk = CelestialDisk(
+            azimuth_deg=grid_azimuth,
+            altitude_deg=position.altitude_deg,
+            angular_diameter_deg=(
+                position.angular_diameter_deg
+            ),
+        )
+
+        samples = sample_disk(
+            disk,
+            quality,
+        )
+
+        mesh_code = self.celestial.coverage.get_mesh_code(
+            candidate.latitude,
+            candidate.longitude,
+        )
+
+        if (
+            mesh_code
+            in self.celestial.coverage.available_meshes
+        ):
+
+            coverage_mask = (
+                self.celestial.ray_coverage.evaluate(
+                    origin,
+                    samples.directions,
+                )
+            )
+
+        else:
+
+            coverage_mask = np.zeros(
+                samples.sample_count,
+                dtype=bool,
+            )
+
+        return self.celestial_engine.evaluate_samples(
+            origin=origin,
+            samples=samples,
+            coverage_mask=coverage_mask,
+        )
+
+    def _evaluate_pair(
+        self,
+        candidate,
+        landmark,
+        body,
+        position,
+        origin,
+        grid_azimuth,
+        celestial_visibility,
+        weather_result,
+        distance_m,
+        quality=SamplingQuality.STANDARD,
+    ):
+
+        composition = self._get_composition(
+            origin,
+            landmark,
+            position,
+            grid_azimuth,
+        )
+
+        landmark_visibility = None
+
+        if (
+            composition.score >= 0.10
+            and celestial_visibility.clear_fraction >= 0.50
+            and celestial_visibility.unknown_fraction == 0
+        ):
+
+            landmark_visibility = (
+                self.landmark_engine.evaluate(
+                    origin=origin,
+                    landmark=landmark,
+                    quality=quality,
+                )
+            )
+
+        weather_score = calculate_weather_score(
+            result=weather_result,
+            body=body,
+            altitude_deg=position.altitude_deg,
+        )
+
+        score = calculate_shooting_score(
+            composition_score=composition.score,
+            celestial_visibility=(
+                celestial_visibility.clear_fraction
+            ),
+            landmark_visibility=(
+                landmark_visibility.visible_fraction
+                if landmark_visibility is not None
+                else None
+            ),
+            weather_score=weather_score.score,
+            location_score=calculate_location_score(
+                candidate.category
+            ),
+            unknown_fraction=(
+                celestial_visibility.unknown_fraction
+            ),
+        )
+
+        convergence = self.converter.meridian_convergence(
+            candidate.latitude,
+            candidate.longitude,
+        )
+
+        camera_azimuth = (
+            composition.camera_grid_azimuth_deg
+            + convergence
+        ) % 360.0
+
+        return {
+            "candidate": asdict(candidate),
+            "landmark": {
+                "landmark_id": landmark.landmark_id,
+                "name": landmark.name,
+                "geometry_source": landmark.geometry_source,
+                "geometry_verified": landmark.geometry_verified,
+                "height_m": landmark.height_m,
+                "lod": landmark.lod,
+            },
+            "distance_m": float(distance_m),
+            "body": body.value,
+            "datetime_utc": position.datetime_utc,
+            "position": {
+                "azimuth_deg": position.azimuth_deg,
+                "altitude_deg": position.altitude_deg,
+                "angular_diameter_deg": (
+                    position.angular_diameter_deg
+                ),
+            },
+            "composition": asdict(composition),
+            "camera": {
+                "azimuth_deg": camera_azimuth,
+                "altitude_deg": (
+                    composition.camera_altitude_deg
+                ),
+                "azimuth_reference": "true_north",
+                "ellipsoid_height_m": (
+                    candidate.ellipsoid_height_m
+                ),
+            },
+            "celestial_visibility": {
+                "visible_fraction": (
+                    celestial_visibility.clear_fraction
+                ),
+                "blocked_fraction": (
+                    celestial_visibility.blocked_fraction
+                ),
+                "unknown_fraction": (
+                    celestial_visibility.unknown_fraction
+                ),
+                "below_horizon_fraction": (
+                    celestial_visibility.below_horizon_fraction
+                ),
+                "sample_count": (
+                    celestial_visibility.sample_count
+                ),
+            },
+            "landmark_visibility": (
+                asdict(landmark_visibility)
+                if landmark_visibility is not None
+                else None
+            ),
+            "weather": asdict(weather_score),
+            "score": asdict(score),
+            "approximate": True,
+            "terrain_checked": False,
+            "access_verified": candidate.access_verified,
+            "full_visibility_confirmed": False,
+        }
+
+    def evaluate(
+        self,
+        candidate_id,
+        landmark_id,
+        body,
+        datetime_value,
+        quality=SamplingQuality.STANDARD,
+    ):
+
+        if not self.is_ready:
+            raise RuntimeError("Shooting service unavailable")
+
+        candidate = self.candidates.get_candidate(
+            candidate_id
+        )
+
+        if candidate is None:
+            raise ValueError("Unknown candidate ID")
+
+        landmark = self.landmarks.get_landmark(
+            landmark_id
+        )
+
+        if landmark is None:
+            raise ValueError("Unknown landmark ID")
+
+        origin = self._get_origin(candidate)
+
+        position = self._get_position(
+            candidate,
+            body,
+            datetime_value,
+        )
+
+        grid_azimuth = self._get_grid_azimuth(
+            candidate,
+            position,
+        )
+
+        visibility = self._get_celestial_visibility(
+            candidate,
+            origin,
+            position,
+            grid_azimuth,
+            quality,
+        )
+
+        return self._evaluate_pair(
+            candidate=candidate,
+            landmark=landmark,
+            body=body,
+            position=position,
+            origin=origin,
+            grid_azimuth=grid_azimuth,
+            celestial_visibility=visibility,
+            weather_result=self._get_weather(
+                datetime_value
+            ),
+            distance_m=0.0,
+            quality=quality,
+        )
+
+    def search(
+        self,
+        latitude,
+        longitude,
+        datetime_value,
+        body,
+        radius_m=2000.0,
+        landmark_ids=None,
+        limit=20,
+        quality=SamplingQuality.STANDARD,
+        *,
+        search_mode="optimized",
+    ):
+
+        start = perf_counter()
+
+        if search_mode not in (
+            "optimized",
+            "exhaustive",
+        ):
+            raise ValueError("Invalid search mode")
+
+        if not self.is_ready:
+            raise RuntimeError("Shooting service unavailable")
+
+        if not 1 <= limit <= self.MAX_RESULTS:
+            raise ValueError("Invalid result limit")
+
+        if not 0 < radius_m <= 10000:
+            raise ValueError("Invalid search radius")
+
+        if not isinstance(body, CelestialBody):
+            raise ValueError("Invalid celestial body")
+
+        if (
+            not isinstance(datetime_value, datetime)
+            or datetime_value.tzinfo is None
+            or datetime_value.utcoffset() is None
+        ):
+            raise ValueError("Timezone required")
+
+        if landmark_ids:
+
+            landmarks = []
+
+            for landmark_id in dict.fromkeys(landmark_ids):
+
+                landmark = self.landmarks.get_landmark(
+                    landmark_id
+                )
+
+                if landmark is None:
+                    raise ValueError(
+                        f"Unknown landmark: {landmark_id}"
+                    )
+
+                landmarks.append(landmark)
+
+        else:
+
+            landmarks = self.landmarks.get_all()
+
+        nearby = self.candidates.search_nearby(
+            latitude=latitude,
+            longitude=longitude,
+            radius_m=radius_m,
+            limit=self.MAX_CANDIDATES,
+        )
+
+        shortlist = []
+        evaluated_count = 0
+        results = []
+
+        composition_pair_count = 0
+        prefilter_retained_count = 0
+        prefilter_pruned_count = 0
+
+        prefilter_seconds = 0.0
+        composition_seconds = 0.0
+
+        if nearby:
+
+            representative = nearby[0].candidate
+
+            reference_position = self._get_position(
+                representative,
+                body,
+                datetime_value,
+            )
+
+            if reference_position.altitude_deg >= 0:
+
+                origins = np.array([
+                    self._get_origin(item.candidate)
+                    for item in nearby
+                ], dtype=np.float64)
+
+                grid_azimuths = np.array([
+                    self._get_grid_azimuth(
+                        item.candidate,
+                        reference_position,
+                    )
+                    for item in nearby
+                ], dtype=np.float64)
+
+                for landmark in landmarks:
+
+                    filter_start = perf_counter()
+
+                    valid = ~np.all(
+                        (
+                            origins[:, :2]
+                            >= landmark.bounds_min[:2]
+                        )
+                        & (
+                            origins[:, :2]
+                            <= landmark.bounds_max[:2]
+                        ),
+                        axis=1,
+                    )
+
+                    composition_pair_count += int(
+                        np.count_nonzero(valid)
+                    )
+
+                    if search_mode == "optimized":
+
+                        mask = conservative_composition_mask(
+                            origins=origins,
+                            bounds_min=landmark.bounds_min,
+                            bounds_max=landmark.bounds_max,
+                            celestial_azimuths_deg=grid_azimuths,
+                            celestial_altitudes_deg=(
+                                reference_position.altitude_deg
+                            ),
+                            angular_diameter_deg=(
+                                reference_position.angular_diameter_deg
+                            ),
+                            min_score=0.08,
+                            sigma_deg=1.5,
+                        )
+
+                        mask &= valid
+
+                    else:
+
+                        mask = valid
+
+                    prefilter_retained_count += int(
+                        np.count_nonzero(mask)
+                    )
+
+                    prefilter_seconds += (
+                        perf_counter() - filter_start
+                    )
+
+                    composition_start = perf_counter()
+
+                    for index in np.flatnonzero(mask):
+
+                        item = nearby[index]
+                        origin = origins[index]
+
+                        composition = self._get_composition(
+                            origin,
+                            landmark,
+                            reference_position,
+                            grid_azimuths[index],
+                        )
+
+                        if composition.score < 0.08:
+                            continue
+
+                        shortlist.append((
+                            composition.score,
+                            item,
+                            landmark,
+                            origin,
+                        ))
+
+                    composition_seconds += (
+                        perf_counter() - composition_start
+                    )
+
+        prefilter_pruned_count = (
+            composition_pair_count
+            - prefilter_retained_count
+        )
+
+        qualified_count = len(shortlist)
+
+        shortlist.sort(
+            key=lambda item: (
+                -item[0],
+                item[1].distance_m,
+                item[1].candidate.candidate_id,
+                item[2].landmark_id,
+            )
+        )
+
+
+        weather_result = (
+            self._get_weather(datetime_value)
+            if shortlist
+            else None
+        )
+
+        celestial_cache = {}
+
+        for _, item, landmark, origin in shortlist:
+
+            candidate = item.candidate
+
+            key = candidate.candidate_id
+
+            if key not in celestial_cache:
+
+                position = self._get_position(
+                    candidate,
+                    body,
+                    datetime_value,
+                )
+
+                grid_azimuth = self._get_grid_azimuth(
+                    candidate,
+                    position,
+                )
+
+                visibility = self._get_celestial_visibility(
+                    candidate,
+                    origin,
+                    position,
+                    grid_azimuth,
+                    quality,
+                )
+
+                celestial_cache[key] = (
+                    position,
+                    grid_azimuth,
+                    visibility,
+                )
+
+            position, grid_azimuth, visibility = (
+                celestial_cache[key]
+            )
+
+            evaluated_count += 1
+
+            if (
+                visibility.clear_fraction < 0.50
+                or visibility.unknown_fraction > 0
+            ):
+                continue
+
+            result = self._evaluate_pair(
+                candidate=candidate,
+                landmark=landmark,
+                body=body,
+                position=position,
+                origin=origin,
+                grid_azimuth=grid_azimuth,
+                celestial_visibility=visibility,
+                weather_result=weather_result,
+                distance_m=item.distance_m,
+                quality=quality,
+            )
+
+            if result["score"]["eligible"]:
+
+                results.append(result)
+
+        results.sort(
+            key=lambda result: (
+                -result["score"]["total_score"],
+                result["distance_m"],
+                result["candidate"]["candidate_id"],
+                result["landmark"]["landmark_id"],
+            )
+        )
+
+        return {
+            "body": body.value,
+            "datetime": datetime_value,
+            "radius_m": radius_m,
+            "candidate_count": len(nearby),
+            "landmark_count": len(landmarks),
+            "search_mode": search_mode,
+            "composition_pair_count": (
+                composition_pair_count
+            ),
+            "prefilter_retained_count": (
+                prefilter_retained_count
+            ),
+            "prefilter_pruned_count": (
+                prefilter_pruned_count
+            ),
+            "prefilter_elapsed_ms": round(
+                prefilter_seconds * 1000,
+                3,
+            ),
+            "composition_elapsed_ms": round(
+                composition_seconds * 1000,
+                3,
+            ),
+            "qualified_pair_count": qualified_count,
+            "shortlist_count": len(shortlist),
+            "evaluated_count": evaluated_count,
+            "eligible_count": len(results),
+            "result_count": min(len(results), limit),
+            "results": results[:limit],
+            "search_truncated": (
+                len(nearby) >= self.MAX_CANDIDATES
+            ),
+            "weather_available": weather_result is not None,
+            "synthetic_model_count": (
+                self.composite_engine.synthetic_count
+            ),
+            "elapsed_ms": round(
+                (perf_counter() - start) * 1000,
+                3,
+            ),
+            "approximate": True,
+        }
