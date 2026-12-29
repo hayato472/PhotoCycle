@@ -125,7 +125,7 @@ function getCacheKey(
   shootingDateTime: string | null,
 ): string {
   return [
-    "scenery-v5-elevation",
+    "scenery-v6-night-lighting",
     stop.id,
     stop.latitude,
     stop.longitude,
@@ -361,7 +361,7 @@ export default function SceneryThumbnailGenerator({
       activeViewer.scene.requestRender();
       return [
         heightWarning,
-        skyWeatherWarning(weather),
+        skyWeatherWarning(weather, positions.sun.altitude_deg),
       ].filter(Boolean).join(" / ");
     }
 

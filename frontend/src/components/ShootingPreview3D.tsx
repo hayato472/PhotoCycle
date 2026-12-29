@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import * as Cesium from "cesium";
 
+import {
+  createNightBuildingShader,
+} from "../utils/nightBuildingRenderer";
+
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "../styles/ShootingPreview3D.css";
 
@@ -88,6 +92,9 @@ export default function ShootingPreview3D({
       Cesium.Cesium3DTileset[] = [];
 
     const pose = createShootingCameraPose(stop);
+
+    let nightBuildingShader:
+      Cesium.CustomShader | undefined;
     let captureWarning = "";
     let heightWarning = "";
 
@@ -152,7 +159,25 @@ export default function ShootingPreview3D({
 
         // 太陽の位置と気象予報から空のグラデーションを生成。
         applySkyAppearance(viewer, positions.sun, weather);
-        setWarning(skyWeatherWarning(weather));
+
+        // 太陽高度に応じて建物の材質補正を準備
+        try {
+          nightBuildingShader =
+            createNightBuildingShader(
+              positions.sun.altitude_deg
+            );
+
+          console.info("[Night Building]", {
+            enabled: nightBuildingShader !== undefined,
+            solarAltitude: positions.sun.altitude_deg,
+          });
+        } catch (error) {
+          console.warn(
+            "[Night Building] 初期化失敗",
+            error
+          );
+        }
+        setWarning(skyWeatherWarning(weather, positions.sun.altitude_deg));
 
         console.info(
           "[Sky] Sun altitude:",
@@ -198,7 +223,7 @@ export default function ShootingPreview3D({
                 : "撮影対象の天体";
 
           setWarning([
-            skyWeatherWarning(weather),
+            skyWeatherWarning(weather, positions.sun.altitude_deg),
             `${targetLabel}は地平線より下にあります`,
           ].filter(Boolean).join(" / "));
 
@@ -447,6 +472,12 @@ export default function ShootingPreview3D({
 
             loadedTilesets.push(tileset);
 
+            // 建物のみに夜間補正を適用
+            if (nightBuildingShader) {
+              tileset.customShader =
+                nightBuildingShader;
+            }
+
             viewer.scene.primitives.add(tileset);
 
             tileset.tileFailed.addEventListener(
@@ -556,6 +587,15 @@ export default function ShootingPreview3D({
       if (viewer && !viewer.isDestroyed()) {
         viewer.destroy();
       }
+
+      if (
+        nightBuildingShader &&
+        !nightBuildingShader.isDestroyed()
+      ) {
+        nightBuildingShader.destroy();
+      }
+
+      nightBuildingShader = undefined;
 
       viewer = null;
     };

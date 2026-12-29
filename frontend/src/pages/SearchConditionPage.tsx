@@ -1,11 +1,25 @@
 
-import { useState } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  lazy,
+  Suspense,
+} from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import type {
   CelestialPreference,
 } from "../utils/celestialCamera";
 import "../styles/SearchConditionPage.css";
+
+import type {
+  StartCoordinates,
+} from "../components/StartLocationMap";
+
+const StartLocationMap = lazy(
+  () => import("../components/StartLocationMap")
+);
 
 type LocationType = "gps" | "search" | "map";
 
@@ -43,6 +57,33 @@ export default function SearchConditionPage() {
   const [locationName, setLocationName] =
     useState("");
 
+  const [gpsLocation, setGpsLocation] =
+    useState<StartCoordinates | null>(null);
+
+  const [mapLocation, setMapLocation] =
+    useState<StartCoordinates | null>(null);
+
+  const [gpsLoading, setGpsLoading] =
+    useState(false);
+
+  const [gpsError, setGpsError] =
+    useState("");
+
+  const gpsRequestRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      gpsRequestRef.current += 1;
+    };
+  }, []);
+
+  const startLocation =
+    locationType === "gps"
+      ? gpsLocation
+      : locationType === "map"
+        ? mapLocation
+        : null;
+
   const [cycle, setCycle] = useState(true);
   const [train, setTrain] = useState(true);
 
@@ -79,6 +120,65 @@ export default function SearchConditionPage() {
       label: "地図から選択",
     },
   ];
+
+  function acquireCurrentLocation() {
+    if (!navigator.geolocation) {
+      setGpsError(
+        "この端末では現在地を取得できません。"
+      );
+      return;
+    }
+
+    const requestId = ++gpsRequestRef.current;
+
+    setGpsLoading(true);
+    setGpsError("");
+    setGpsLocation(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (requestId !== gpsRequestRef.current) {
+          return;
+        }
+
+        setGpsLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        });
+
+        setGpsLoading(false);
+      },
+
+      (error) => {
+        if (requestId !== gpsRequestRef.current) {
+          return;
+        }
+
+        setGpsLoading(false);
+
+        if (error.code === 1) {
+          setGpsError(
+            "位置情報の利用を許可してください。"
+          );
+        } else if (error.code === 3) {
+          setGpsError(
+            "現在地取得がタイムアウトしました。"
+          );
+        } else {
+          setGpsError(
+            "現在地を取得できませんでした。"
+          );
+        }
+      },
+
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
+  }
 
   return (
     <main className="search-page">
@@ -169,9 +269,54 @@ export default function SearchConditionPage() {
           </div>
 
           {locationType === "gps" && (
-            <p className="search-note">
-              現在地取得機能は未接続です。
-            </p>
+            <div className="start-location-panel">
+
+              <button
+                type="button"
+                className="start-location-button"
+                onClick={acquireCurrentLocation}
+                disabled={gpsLoading}
+                aria-busy={gpsLoading}
+              >
+                {gpsLoading
+                  ? "現在地を取得中..."
+                  : gpsLocation
+                    ? "現在地を再取得"
+                    : "◎ 現在地を取得"}
+              </button>
+
+              {gpsLocation && (
+                <div
+                  className="start-location-success"
+                  role="status"
+                >
+                  <strong>現在地取得済み</strong>
+
+                  <small>
+                    位置精度：
+                    約{Math.round(
+                      gpsLocation.accuracy ?? 0
+                    )}m
+                  </small>
+
+                  <small>
+                    {gpsLocation.latitude.toFixed(5)}
+                    {" / "}
+                    {gpsLocation.longitude.toFixed(5)}
+                  </small>
+                </div>
+              )}
+
+              {gpsError && (
+                <p
+                  className="start-location-error"
+                  role="alert"
+                >
+                  {gpsError}
+                </p>
+              )}
+
+            </div>
           )}
 
           {locationType === "search" && (
@@ -187,8 +332,37 @@ export default function SearchConditionPage() {
           )}
 
           {locationType === "map" && (
-            <div className="map-placeholder">
-              地図選択機能は実装予定です
+            <div className="start-location-panel">
+
+              <Suspense
+                fallback={
+                  <div className="start-map-loading">
+                    地図を読み込んでいます...
+                  </div>
+                }
+              >
+                <StartLocationMap
+                  selected={mapLocation}
+                  onSelect={setMapLocation}
+                />
+              </Suspense>
+
+              {mapLocation ? (
+                <div className="start-location-success">
+                  <strong>出発地点を選択済み</strong>
+
+                  <small>
+                    {mapLocation.latitude.toFixed(5)}
+                    {" / "}
+                    {mapLocation.longitude.toFixed(5)}
+                  </small>
+                </div>
+              ) : (
+                <p className="search-note">
+                  地図をタップして出発地点を指定
+                </p>
+              )}
+
             </div>
           )}
         </section>
@@ -303,12 +477,18 @@ export default function SearchConditionPage() {
         <button
           type="button"
           className="search-submit-button"
+          disabled={
+            (locationType === "gps" ||
+              locationType === "map") &&
+            !startLocation
+          }
           onClick={() => {
             navigate("/calculating", {
               state: {
                 targetBody,
                 locationType,
                 locationName,
+                startLocation,
                 walk: true,
                 cycle,
                 train,

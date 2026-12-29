@@ -66,12 +66,26 @@ function finite(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-export function skyWeatherWarning(weather: WeatherResponse | null): string {
+export function skyWeatherWarning(
+  weather: WeatherResponse | null,
+  solarAltitude?: number,
+): string {
+  const warnings: string[] = [];
+
   if (!weather || !finite(weather.weather?.cloud_cover)) {
-    return "雲量予報なし・参考景観";
+    warnings.push("雲量予報なし");
+  } else if (weather.stale) {
+    warnings.push("気象予報の更新遅れ");
   }
-  if (weather.stale) return "気象予報の更新遅れ・参考景観";
-  return "";
+
+  if (
+    solarAltitude !== undefined &&
+    solarAltitude < -6
+  ) {
+    warnings.push("夜景照明は参考表示");
+  }
+
+  return warnings.join(" / ");
 }
 
 // 太陽高度に応じた控えめな天空色。地平線と天頂を別々に設定。
@@ -268,10 +282,111 @@ export function applySkyAppearance(
     Math.round(ground[0]), Math.round(ground[1]), Math.round(ground[2]), 255,
   );
 
-  scene.light = new Cesium.SunLight({
-    intensity: mix(0.18, 2.0, model.daylight)
+  // 夜景用の近似照明
+
+  const nightWeight =
+    1 - smooth(-12, 0, sun.altitude_deg);
+
+  const naturalLightIntensity =
+    mix(0.18, 2.0, model.daylight)
       * (1 - 0.45 * model.cloud * model.daylight)
-      * (1 - 0.15 * model.rain),
+      * (1 - 0.15 * model.rain);
+
+  // 都市の街明かりを想定した補助照明。
+  // 実際の窓や街灯の位置を再現するものではない。
+
+  const nightLightIntensity =
+    0.85 + model.cloud * 0.12;
+
+  if (nightWeight <= 0.001) {
+
+    // 昼間は既存の太陽光を使用
+
+    scene.light = new Cesium.SunLight({
+      intensity: naturalLightIntensity,
+    });
+
+  } else {
+
+    // 夜間の補助光が建物を照らす方向
+    // ENU座標系：東・北・上
+
+    const nightDirectionLocal =
+      new Cesium.Cartesian3(
+        -0.45,
+        0.35,
+        -0.85
+      );
+
+    Cesium.Cartesian3.normalize(
+      nightDirectionLocal,
+      nightDirectionLocal
+    );
+
+    const nightDirection =
+      Cesium.Matrix4.multiplyByPointAsVector(
+        enu,
+        nightDirectionLocal,
+        new Cesium.Cartesian3()
+      );
+
+    Cesium.Cartesian3.normalize(
+      nightDirection,
+      nightDirection
+    );
+
+    // 太陽から地表に向かう光の方向
+
+    const naturalDirection =
+      Cesium.Cartesian3.negate(
+        sunFixed,
+        new Cesium.Cartesian3()
+      );
+
+    const lightDirection =
+      Cesium.Cartesian3.lerp(
+        naturalDirection,
+        nightDirection,
+        nightWeight,
+        new Cesium.Cartesian3()
+      );
+
+    Cesium.Cartesian3.normalize(
+      lightDirection,
+      lightDirection
+    );
+
+    // 青みを抑えた夜間の照明色
+
+    const lightColor = Cesium.Color.lerp(
+      Cesium.Color.WHITE,
+      Cesium.Color.fromBytes(
+        218,
+        226,
+        245,
+        255
+      ),
+      nightWeight,
+      new Cesium.Color()
+    );
+
+    scene.light = new Cesium.DirectionalLight({
+      direction: lightDirection,
+
+      color: lightColor,
+
+      intensity: mix(
+        naturalLightIntensity,
+        nightLightIntensity,
+        nightWeight
+      ),
+    });
+  }
+
+  console.info("[Night Lighting]", {
+    solarAltitude: sun.altitude_deg,
+    nightWeight,
+    intensity: scene.light.intensity,
   });
 
   // CPUで6面の画像を作る。独自のWebGLシェーダーは使用しない。
