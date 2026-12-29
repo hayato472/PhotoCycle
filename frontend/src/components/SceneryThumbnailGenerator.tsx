@@ -13,6 +13,7 @@ import {
   SCENERY_QUALITY,
 } from "../config/plateau";
 
+import { getObserverHeight } from "../service/elevationApi";
 import { captureScenery } from "../utils/sceneryCapture";
 
 import {
@@ -124,7 +125,7 @@ function getCacheKey(
   shootingDateTime: string | null,
 ): string {
   return [
-    "scenery-v4-weather",
+    "scenery-v5-elevation",
     stop.id,
     stop.latitude,
     stop.longitude,
@@ -204,6 +205,30 @@ export default function SceneryThumbnailGenerator({
       const pose =
         createShootingCameraPose(stop);
 
+      const observerHeight =
+        await getObserverHeight(
+          pose.latitude,
+          pose.longitude,
+          SHOOTING_CAMERA.eyeHeightMeters,
+          controller.signal,
+        );
+
+      if (
+        isCancelled() ||
+        activeViewer.isDestroyed()
+      ) {
+        return;
+      }
+
+      const heightWarning =
+        observerHeight === null
+          ? "暫定カメラ高さ"
+          : "";
+
+      if (observerHeight !== null) {
+        pose.heightMeters = observerHeight;
+      }
+
       const shootingDateTime =
         getStopDateTime(stop);
 
@@ -235,7 +260,10 @@ export default function SceneryThumbnailGenerator({
 
       if (!shootingDateTime) {
         activeViewer.scene.requestRender();
-        return "撮影日時未指定・参考景観";
+        return [
+          heightWarning,
+          "撮影日時未指定・参考景観",
+        ].filter(Boolean).join(" / ");
       }
 
       const weatherPromise = loadSkyWeather(
@@ -331,7 +359,10 @@ export default function SceneryThumbnailGenerator({
       }
 
       activeViewer.scene.requestRender();
-      return skyWeatherWarning(weather);
+      return [
+        heightWarning,
+        skyWeatherWarning(weather),
+      ].filter(Boolean).join(" / ");
     }
 
     async function captureStop(

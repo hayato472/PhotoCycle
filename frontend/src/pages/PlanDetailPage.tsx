@@ -27,9 +27,6 @@ const ShootingPreview3D = lazy(
   () => import("../components/ShootingPreview3D")
 );
 
-const SceneryThumbnailGenerator = lazy(
-  () => import("../components/SceneryThumbnailGenerator")
-);
 
 export default function PlanDetailPage() {
   const location = useLocation();
@@ -58,11 +55,8 @@ function PlanDetailContent() {
   const [expandedStopId, setExpandedStopId] =
     useState<string | null>(null);
 
-  const [sceneryImages, setSceneryImages] =
-    useState<Record<string, string>>({});
-
-  const [sceneryErrors, setSceneryErrors] =
-    useState<Record<string, string>>({});
+  const [activeStopId, setActiveStopId] =
+    useState<string | null>(null);
 
   const plan = mockPlans.find(
     (item) => item.id === planId
@@ -87,31 +81,8 @@ function PlanDetailContent() {
     );
   }
 
-  function handleSceneryCapture(
-    stopId: string,
-    imageUrl: string
-  ) {
-    setSceneryImages((previous) => ({
-      ...previous,
-      [stopId]: imageUrl,
-    }));
-
-    setSceneryErrors((previous) => {
-      const next = { ...previous };
-      delete next[stopId];
-      return next;
-    });
-  }
-
-  function handleSceneryError(
-    stopId: string,
-    message: string
-  ) {
-    setSceneryErrors((previous) => ({
-      ...previous,
-      [stopId]: message,
-    }));
-  }
+  const activeId =
+    activeStopId ?? plan.stops[0]?.id;
 
   function formatTime(offset: number) {
     const shootingDateTime =
@@ -149,7 +120,14 @@ function PlanDetailContent() {
     });
   }
 
-  function togglePreview(stopId: string) {
+  function handleStopClick(stopId: string) {
+
+    if (activeId !== stopId) {
+      setActiveStopId(stopId);
+      setExpandedStopId(null);
+      return;
+    }
+
     setExpandedStopId((current) =>
       current === stopId ? null : stopId
     );
@@ -157,24 +135,6 @@ function PlanDetailContent() {
 
   return (
     <main className="plan-detail-page">
-
-      {/* バックグラウンド静止画生成 */}
-
-      {expandedStopId === null && (
-        <Suspense fallback={null}>
-          <SceneryThumbnailGenerator
-            key={[
-              plan.id,
-              searchConditions?.date,
-              searchConditions?.time,
-            ].join(":")}
-            stops={plan.stops}
-            searchConditions={searchConditions}
-            onCapture={handleSceneryCapture}
-            onError={handleSceneryError}
-          />
-        </Suspense>
-      )}
 
       {/* ヘッダー */}
 
@@ -257,14 +217,12 @@ function PlanDetailContent() {
                   )
                 : undefined;
 
+              const isActive =
+                activeId === stop.id;
+
               const isExpanded =
+                isActive &&
                 expandedStopId === stop.id;
-
-              const imageUrl =
-                sceneryImages[stop.id];
-
-              const imageError =
-                sceneryErrors[stop.id];
 
               const shootingDateTime =
                 getShootingDateTime(
@@ -284,95 +242,76 @@ function PlanDetailContent() {
                     }`}
                   >
 
-                    {/* 景色予想図カード */}
+                    {/* 操作可能な3Dプレビュー */}
+
+                    {isActive && (
+                      <div className="schedule-card-live-preview">
+
+                        <Suspense
+                          fallback={
+                            <div className="schedule-card-live-loading">
+                              3Dモデルを読み込んでいます...
+                            </div>
+                          }
+                        >
+                          <ShootingPreview3D
+                            key={[
+                              stop.id,
+                              shootingDateTime,
+                            ].join(":")}
+                            stop={stop}
+                            shootingDateTime={shootingDateTime}
+                          />
+                        </Suspense>
+
+                      </div>
+                    )}
+
+                    {/* 地点の切り替え・詳細ボタン */}
 
                     <button
                       type="button"
-                      className="schedule-card-trigger"
-                      aria-expanded={isExpanded}
-                      aria-controls={`details-${stop.id}`}
-                      onClick={() =>
-                        togglePreview(stop.id)
+                      className="schedule-card-live-trigger"
+                      aria-expanded={
+                        isActive ? isExpanded : undefined
                       }
+                      aria-controls={
+                        isActive
+                          ? `details-${stop.id}`
+                          : undefined
+                      }
+                      aria-label={
+                        isActive
+                          ? `${stop.name}の詳細`
+                          : `${stop.name}の3Dを表示`
+                      }
+                      onClick={() => handleStopClick(stop.id)}
                     >
 
-                      <div className="schedule-card-image">
+                      <span className="schedule-card-live-number">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
 
-                        {imageUrl ? (
-                          <img
-                            src={imageUrl}
-                            alt={`${stop.name}の撮影予定日時における3D景観予想図`}
-                          />
-                        ) : (
-                          <div className="schedule-preview-placeholder">
+                      <div className="schedule-card-live-title">
+                        <strong>{stop.name}</strong>
 
-                            <svg
-                              width="38"
-                              height="38"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.2"
-                              aria-hidden="true"
-                            >
-                              <path d="M3 21V10h5v11" />
-                              <path d="M8 21V3h8v18" />
-                              <path d="M16 21V7h5v14" />
-                              <path d="M2 21h20" />
-                              <path d="M11 7h2" />
-                              <path d="M11 11h2" />
-                              <path d="M11 15h2" />
-                            </svg>
-
-                            <span>
-                              {imageError
-                                ? "予想図を取得できませんでした"
-                                : expandedStopId !== null
-                                  ? "画像生成を一時停止中"
-                                  : "3D予想図を生成中..."}
-                            </span>
-
-                          </div>
+                        {!isActive && (
+                          <small>3Dを表示</small>
                         )}
-
-                        {/* 撮影地点番号 */}
-
-                        <span className="schedule-card-number">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-
-                        {/* 画像下部の情報 */}
-
-                        <div className="schedule-card-caption">
-
-                          <strong>{stop.name}</strong>
-
-                          <div className="schedule-card-caption-right">
-
-                            <span className="schedule-card-time">
-                              {formatTime(stop.arrivalOffset)}
-                            </span>
-
-                            <svg
-                              className={`schedule-card-chevron ${
-                                isExpanded ? "is-expanded" : ""
-                              }`}
-                              width="20"
-                              height="20"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.8"
-                              aria-hidden="true"
-                            >
-                              <path d="m6 9 6 6 6-6" />
-                            </svg>
-
-                          </div>
-
-                        </div>
-
                       </div>
+
+                      <span className="schedule-card-live-time">
+                        {formatTime(stop.arrivalOffset)}
+                      </span>
+
+                      <span
+                        className="schedule-card-live-arrow"
+                        aria-hidden="true"
+                      >
+                        {isActive
+                          ? isExpanded ? "⌃" : "⌄"
+                          : "›"}
+                      </span>
 
                     </button>
 
@@ -383,25 +322,6 @@ function PlanDetailContent() {
                         id={`details-${stop.id}`}
                         className="schedule-card-details"
                       >
-
-                        <Suspense
-                          fallback={
-                            <div className="timeline-3d-loading">
-                              3D予想図を読み込んでいます...
-                            </div>
-                          }
-                        >
-                          <ShootingPreview3D
-                            key={[
-                              stop.id,
-                              shootingDateTime,
-                            ].join(":")}
-                            stop={stop}
-                            shootingDateTime={
-                              shootingDateTime
-                            }
-                          />
-                        </Suspense>
 
                         {/* 撮影情報 */}
 

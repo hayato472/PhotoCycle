@@ -17,8 +17,10 @@ import {
   createShootingCameraPose,
   applyShootingCamera,
   installShootingCameraControls,
+  SHOOTING_CAMERA,
 } from "../utils/shootingCamera";
 
+import { getObserverHeight } from "../service/elevationApi";
 import { captureScenery } from "../utils/sceneryCapture";
 import { getCelestialPositions } from "../service/astronomyApi";
 import { renderCelestialBodies } from "../utils/celestialRenderer";
@@ -81,10 +83,17 @@ export default function ShootingPreview3D({
 
     const pose = createShootingCameraPose(stop);
     let captureWarning = "";
+    let heightWarning = "";
 
     function setWarning(message: string) {
-      captureWarning = message;
-      if (!cancelled) setSkyWarning(message);
+      captureWarning = [
+        heightWarning,
+        message,
+      ].filter(Boolean).join(" / ");
+
+      if (!cancelled) {
+        setSkyWarning(captureWarning);
+      }
     }
 
     async function loadCelestialBodies() {
@@ -356,6 +365,31 @@ export default function ShootingPreview3D({
 
         viewer.scene.screenSpaceCameraController
           .enableInputs = false;
+
+        // 撮影者の楕円体高を取得
+
+        const observerHeight =
+          await getObserverHeight(
+            pose.latitude,
+            pose.longitude,
+            SHOOTING_CAMERA.eyeHeightMeters,
+            astronomyController.signal,
+          );
+
+        if (
+          cancelled ||
+          !viewer ||
+          viewer.isDestroyed()
+        ) {
+          return;
+        }
+
+        if (observerHeight !== null) {
+          pose.heightMeters = observerHeight;
+        } else {
+          heightWarning = "暫定カメラ高さ";
+          setWarning("");
+        }
 
         applyShootingCamera(viewer, pose);
 

@@ -107,3 +107,115 @@
 .timeline-3d-preview .shooting-preview-3d {
   height: clamp(260px, 65vw, 380px);
 }
+
+
+/* Inline live 3D preview */
+
+.schedule-card-live-preview {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #101820;
+}
+
+.schedule-card-live-preview .shooting-preview-3d {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border: 0;
+  border-radius: 0;
+  box-sizing: border-box;
+}
+
+.schedule-card-live-preview .shooting-viewfinder {
+  border-radius: 0;
+}
+
+.schedule-card-live-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 10;
+  background: #15202b;
+  color: #aeb8c6;
+  font-size: 13px;
+}
+
+.schedule-card-live-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  min-height: 72px;
+  box-sizing: border-box;
+
+  border: 0;
+  background: #17212c;
+  color: #f4f5f7;
+
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.schedule-card-live-trigger:hover {
+  background: #202c39;
+}
+
+.schedule-card-live-trigger:focus-visible {
+  outline: 2px solid #b2a5ca;
+  outline-offset: -3px;
+}
+
+.schedule-card-live-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+  width: 35px;
+  height: 35px;
+
+  background: #293645;
+  border-radius: 9px;
+
+  color: #cbd3df;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schedule-card-live-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.schedule-card-live-title strong {
+  font-size: 17px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-card-live-title small {
+  color: #919dad;
+  font-size: 11px;
+}
+
+.schedule-card-live-time {
+  color: #e5e7eb;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.schedule-card-live-arrow {
+  color: #aeb8c6;
+  font-size: 23px;
+  line-height: 1;
+  flex-shrink: 0;
+}
