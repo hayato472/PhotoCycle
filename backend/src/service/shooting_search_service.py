@@ -55,6 +55,9 @@ from src.client.open_meteo_client import (
 from src.service.weather_service import (
     WeatherForecastRangeError,
 )
+from src.service.shooting_framing_service import (
+    build_shooting_framing,
+)
 
 
 class ShootingSearchService:
@@ -394,6 +397,59 @@ class ShootingSearchService:
             "access_verified": candidate.access_verified,
             "full_visibility_confirmed": False,
         }
+    def _build_framing(
+        self,
+        row,
+        aspect_ratio,
+        margin_ratio,
+    ):
+
+        candidate = self.candidates.get_candidate(
+            row["candidate"]["candidate_id"]
+        )
+
+        landmark = self.landmarks.get_landmark(
+            row["landmark"]["landmark_id"]
+        )
+
+        if candidate is None or landmark is None:
+            return {
+                "status": "unavailable",
+                "reason": "geometry_unavailable",
+                "framing_verified": False,
+            }
+
+        position = row["position"]
+
+        origin = self._get_origin(candidate)
+
+        grid_azimuth = (
+            self.converter.true_to_grid_azimuth(
+                candidate.latitude,
+                candidate.longitude,
+                position["azimuth_deg"],
+            )
+        )
+
+        convergence = (
+            self.converter.meridian_convergence(
+                candidate.latitude,
+                candidate.longitude,
+            )
+        )
+
+        return build_shooting_framing(
+            origin=origin,
+            landmark=landmark,
+            grid_azimuth_deg=grid_azimuth,
+            altitude_deg=position["altitude_deg"],
+            angular_diameter_deg=(
+                position["angular_diameter_deg"]
+            ),
+            meridian_convergence_deg=convergence,
+            aspect_ratio=aspect_ratio,
+            margin_ratio=margin_ratio,
+        )
 
     def evaluate(
         self,
@@ -402,6 +458,10 @@ class ShootingSearchService:
         body,
         datetime_value,
         quality=SamplingQuality.STANDARD,
+        *,
+        include_framing=False,
+        aspect_ratio=4.0 / 3.0,
+        margin_ratio=0.10,
     ):
 
         if not self.is_ready:
@@ -442,7 +502,7 @@ class ShootingSearchService:
             quality,
         )
 
-        return self._evaluate_pair(
+        result = self._evaluate_pair(
             candidate=candidate,
             landmark=landmark,
             body=body,
@@ -457,6 +517,16 @@ class ShootingSearchService:
             quality=quality,
         )
 
+        if include_framing:
+
+            result["framing"] = self._build_framing(
+                row=result,
+                aspect_ratio=aspect_ratio,
+                margin_ratio=margin_ratio,
+            )
+
+        return result
+
     def search(
         self,
         latitude,
@@ -469,6 +539,10 @@ class ShootingSearchService:
         quality=SamplingQuality.STANDARD,
         *,
         search_mode="optimized",
+        include_framing=False,
+        framing_limit=3,
+        aspect_ratio=4.0 / 3.0,
+        margin_ratio=0.10,
     ):
 
         start = perf_counter()
@@ -484,6 +558,12 @@ class ShootingSearchService:
 
         if not 1 <= limit <= self.MAX_RESULTS:
             raise ValueError("Invalid result limit")
+
+        if (
+            type(framing_limit) is not int
+            or not 1 <= framing_limit <= 5
+        ):
+            raise ValueError("Invalid framing limit")
 
         if not 0 < radius_m <= 10000:
             raise ValueError("Invalid search radius")
@@ -736,7 +816,34 @@ class ShootingSearchService:
                 result["landmark"]["landmark_id"],
             )
         )
+        selected_results = results[:limit]
 
+        framing_elapsed_ms = 0.0
+        framing_attempted_count = 0
+        framing_available_count = 0
+
+        if include_framing:
+
+            framing_start = perf_counter()
+
+            for row in selected_results[:framing_limit]:
+
+                row["framing"] = self._build_framing(
+                    row=row,
+                    aspect_ratio=aspect_ratio,
+                    margin_ratio=margin_ratio,
+                )
+
+                framing_attempted_count += 1
+
+                if row["framing"]["status"] == "available":
+
+                    framing_available_count += 1
+
+            framing_elapsed_ms = round(
+                (perf_counter() - framing_start) * 1000,
+                3,
+            )
         return {
             "body": body.value,
             "datetime": datetime_value,
@@ -765,8 +872,29 @@ class ShootingSearchService:
             "shortlist_count": len(shortlist),
             "evaluated_count": evaluated_count,
             "eligible_count": len(results),
-            "result_count": min(len(results), limit),
-            "results": results[:limit],
+            "result_count": len(selected_results),
+            "results": selected_results,
+            **(
+                {
+                    "framing_summary": {
+                        "requested": True,
+                        "limit": framing_limit,
+                        "attempted_count": (
+                            framing_attempted_count
+                        ),
+                        "available_count": (
+                            framing_available_count
+                        ),
+                        "unavailable_count": (
+                            framing_attempted_count
+                            - framing_available_count
+                        ),
+                        "elapsed_ms": framing_elapsed_ms,
+                    },
+                }
+                if include_framing
+                else {}
+            ),
             "search_truncated": (
                 len(nearby) >= self.MAX_CANDIDATES
             ),
