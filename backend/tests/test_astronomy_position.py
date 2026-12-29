@@ -256,3 +256,29 @@ def test_empty_batch(calculator):
         OBSERVER,
         [],
     ) == []
+
+@pytest.mark.parametrize("body", [CelestialBody.SUN, CelestialBody.MOON])
+def test_same_instant_different_observers(calculator, body):
+    instant = datetime(2026, 12, 24, 17, tzinfo=JST)
+    other = Observer(latitude=35.46, longitude=139.65, ellipsoid_height_m=50.0)
+    fresh = CelestialPositionCalculator(calculator.repository)
+    expected = fresh.calculate(body, other, instant)
+    calculator.calculate(body, OBSERVER, instant)
+    assert calculator.calculate(body, other, instant.astimezone(timezone.utc)) == expected
+
+
+def test_time_reuse_is_bounded_and_thread_local(calculator):
+    from concurrent.futures import ThreadPoolExecutor
+
+    scale = calculator.repository.timescale
+    instant = datetime(2026, 12, 24, 8, tzinfo=timezone.utc)
+    later = instant + timedelta(microseconds=1)
+    times = calculator._skyfield_times
+    first = times(scale, [instant])
+    assert times(scale, [instant]) is first
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(times, scale, [instant]).result() is not first
+    assert len(times(scale, [instant, later])) == 2
+    assert times(scale, [instant]) is first
+    assert times(scale, [later]) is not first
+    assert times(scale, [instant]) is not first
