@@ -24,7 +24,7 @@ export const PLATEAU_DATASET = {
   viewerUrl: "https://plateauview.mlit.go.jp/",
 } as const;
 
-export const DEFAULT_LOD: Lod = 2;
+export const DEFAULT_LOD: Lod = 1;
 export const DETAIL_LOD: Lod = 2;
 
 export const CESIUM_BASE_URL = "/cesium/";

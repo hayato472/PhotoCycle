@@ -31,9 +31,6 @@ export default function PlanListPage() {
       </header>
 
       <div className="plan-list-content">
-        <p className="plan-list-description">
-          あなたに合った撮影プランを選ぼう。
-        </p>
 
         <p className="plan-list-note">
           開発モード：サンプルデータを表示しています

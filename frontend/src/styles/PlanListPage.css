@@ -51,12 +51,6 @@
   box-sizing: border-box;
 }
 
-.plan-list-description {
-  margin: 0 0 12px;
-  color: #B8BDC5;
-  font-size: 15px;
-  line-height: 1.7;
-}
 
 .plan-dev-note {
   margin: 0 0 20px;

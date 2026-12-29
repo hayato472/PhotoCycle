@@ -70,7 +70,7 @@ export function skyWeatherWarning(
   weather: WeatherResponse | null,
   solarAltitude?: number,
 ): string {
-  const warnings: string[] = [];
+  const warnings: string[] = ["雲の形は参考表示"];
 
   if (!weather || !finite(weather.weather?.cloud_cover)) {
     warnings.push("雲量予報なし");
@@ -120,6 +120,7 @@ type SkyModel = {
   horizon: RGB;
   warm: number;
   cloud: number;
+  layers: [number, number, number];
   haze: number;
   daylight: number;
   rain: number;
@@ -156,6 +157,7 @@ function createSkyModel(
     horizon: mixRGB(palette.horizon, cloudHorizon, overcast),
     warm,
     cloud,
+    layers: [finite(forecast?.weather?.cloud_cover_low) ? clamp01(forecast.weather.cloud_cover_low / 100) : cloud, finite(forecast?.weather?.cloud_cover_mid) ? clamp01(forecast.weather.cloud_cover_mid / 100) : 0, finite(forecast?.weather?.cloud_cover_high) ? clamp01(forecast.weather.cloud_cover_high / 100) : 0],
     haze,
     daylight,
     rain,
@@ -186,6 +188,9 @@ function sampleSky(
   return mixRGB(color, hazeColor, model.haze * horizonWeight * 0.60);
 }
 
+// 雲の形は雲量から作る参考表現で、実際の雲の位置ではない。
+const cloudTexture = (x: number, y: number, z: number, scale: number, phase: number): number => { const warp = 0.8 * Math.sin(scale * (0.35 * x - 0.55 * y + 0.4 * z) + phase); return 0.5 + 0.24 * Math.sin(scale * (x + 0.3 * y + 0.2 * z) + phase + warp) + 0.16 * Math.sin(scale * (0.4 * x - y + 0.7 * z) * 1.7 + phase * 2 - warp * 0.6) + 0.1 * Math.sin(scale * (-0.6 * x + 0.2 * y + z) * 2.5 - phase); };
+const cloudMask = (coverage: number, texture: number): number => coverage <= 0 ? 0 : coverage >= 1 ? 1 : smooth(1 - coverage - 0.12, 1 - coverage + 0.12, texture);
 type FaceMapper = (s: number, t: number) => RGB;
 
 function makeFace(
@@ -210,7 +215,14 @@ function makeFace(
       const inv = 1 / Math.hypot(dx, dy, dz);
       const height = (dx * up.x + dy * up.y + dz * up.z) * inv;
       const sunDot = (dx * sun.x + dy * sun.y + dz * sun.z) * inv;
-      const color = sampleSky(model, height, sunDot);
+      const sky = sampleSky(model, height, sunDot);
+      const nx = dx * inv, ny = dy * inv, nz = dz * inv;
+      const low = cloudMask(model.layers[0], cloudTexture(nx, ny, nz, 9, 0));
+      const mid = cloudMask(model.layers[1], cloudTexture(nx, ny, nz, 15, 1.7));
+      const high = cloudMask(model.layers[2], cloudTexture(nx, ny, nz, 23, 3.1));
+      const opacity = smooth(-0.02, 0.15, height) * (1 - (1 - 0.65 * low) * (1 - 0.45 * mid) * (1 - 0.26 * high));
+      const cloudColor = mixRGB([34, 42, 58], [220, 225, 229], model.daylight);
+      const color = mixRGB(sky, cloudColor, opacity);
       const i = (y * SIZE + x) * 4;
       image.data[i] = Math.round(color[0]);
       image.data[i + 1] = Math.round(color[1]);

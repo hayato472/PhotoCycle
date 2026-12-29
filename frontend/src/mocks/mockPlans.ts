@@ -1,4 +1,5 @@
 
+
 export type Composition = "真上" | "間" | "背後" | "横";
 
 export type Stop = {

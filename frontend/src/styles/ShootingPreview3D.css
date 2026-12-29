@@ -148,3 +148,23 @@
     animation-duration: 2s;
   }
 }
+
+
+.landmark-camera-controls {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 6;
+}
+
+.landmark-camera-controls button {
+  padding: 8px 12px;
+  background: rgba(16, 24, 32, 0.82);
+  color: #F2F0ED;
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}

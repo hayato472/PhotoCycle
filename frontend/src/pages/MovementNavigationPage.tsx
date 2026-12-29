@@ -340,13 +340,13 @@ export default function MovementNavigationPage() {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M12 40V22a10 10 0 0 1 10-10h13" />
-            <path d="M27 5l9 7-9 7" />
+            <circle cx="24" cy="24" r="16" />
+            <path d="M24 14v10l7 4" />
           </svg>
         </div>
 
         <div className="movement-instruction-text">
-          <span>次の案内・経路API接続待ち</span>
+          
 
           <h1>経路案内データ待機中</h1>
 

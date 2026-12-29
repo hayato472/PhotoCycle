@@ -496,7 +496,7 @@ export default function NavigationPage() {
             }
             onClick={() => setActiveTab("map")}
           >
-            3Dマップ
+            地図
           </button>
         </nav>
 
@@ -612,7 +612,7 @@ export default function NavigationPage() {
           </section>
         )}
 
-        {/* 3Dマップ */}
+        {/* 地図 */}
 
         {activeTab === "map" && (
           <section className="navigation-guide-panel">

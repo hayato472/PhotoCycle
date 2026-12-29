@@ -7,10 +7,10 @@ export const ENABLE_NIGHT_BUILDING_MATERIAL = true;
 const ENABLE_SIMULATED_WINDOWS = true;
 
 // 建物の壁面の明るさ
-const FACADE_BRIGHTNESS = 0.52;
+const FACADE_BRIGHTNESS = 0.18;
 
 // 窓の点灯割合
-const WINDOW_LIGHT_RATIO = 0.28;
+const WINDOW_LIGHT_RATIO = 0.42;
 
 // 窓の間隔（m）
 const WINDOW_SPACING_X = 3.8;
@@ -59,6 +59,20 @@ export function createNightBuildingShader(
     );
   }
 
+  const towerGround =
+    Cesium.Cartesian3.fromDegrees(
+      139.63148,
+      35.4546,
+      45
+    );
+
+  const towerOffset =
+    Cesium.Cartesian3.subtract(
+      towerGround,
+      origin,
+      new Cesium.Cartesian3()
+    );
+
   return new Cesium.CustomShader({
     mode:
       Cesium.CustomShaderMode.MODIFY_MATERIAL,
@@ -67,6 +81,11 @@ export function createNightBuildingShader(
       Cesium.LightingModel.UNLIT,
 
     uniforms: {
+      u_towerOffset: {
+        type: Cesium.UniformType.VEC3,
+        value: towerOffset,
+      },
+
       u_origin: {
         type: Cesium.UniformType.VEC3,
         value: origin,
@@ -160,13 +179,83 @@ export function createNightBuildingShader(
           fsInput.attributes.positionWC
           - u_origin;
 
-        // 壁面の法線
+        // ランドマークタワー専用領域
 
-        vec3 normalWC = normalize(
-          czm_inverseViewRotation
-          * fsInput.attributes.normalEC
+        vec3 towerRelative =
+          position - u_towerOffset;
+
+        float towerEast =
+          dot(towerRelative, u_east);
+
+        float towerNorth =
+          dot(towerRelative, u_north);
+
+        float towerHeight =
+          dot(towerRelative, u_up);
+
+        float towerDistance =
+          length(vec2(
+            towerEast,
+            towerNorth
+          ));
+
+        // 周辺の低層建物への影響を抑える
+
+        float towerMask =
+          (
+            1.0 - smoothstep(
+              38.0,
+              50.0,
+              towerDistance
+            )
+          )
+          * smoothstep(
+            35.0,
+            60.0,
+            towerHeight
+          )
+          * (
+            1.0 - smoothstep(
+              295.0,
+              305.0,
+              towerHeight
+            )
+          );
+
+        // タワーの壁面は落ち着いた色に
+
+        facadeColor = mix(
+          facadeColor,
+          originalColor * 0.24
+            + vec3(0.018, 0.020, 0.025),
+          towerMask
         );
 
+        // 壁面の法線
+
+        // モデルの法線属性に依存せず、
+        // 描画される面の向きから法線を計算
+
+        vec3 surfacePosition =
+          fsInput.attributes.positionEC;
+
+        vec3 surfaceNormal = cross(
+          dFdx(surfacePosition),
+          dFdy(surfacePosition)
+        );
+
+        float normalLength =
+          length(surfaceNormal);
+
+        vec3 normalWC = u_up;
+
+        if (normalLength > 0.000001) {
+          normalWC = normalize(
+            czm_inverseViewRotation
+            * (surfaceNormal / normalLength)
+          );
+        }
+        facadeColor *= 0.8 + 0.2 * abs(dot(normalWC, normalize(u_east + u_north * 0.6)));
         // 垂直面ほど1、屋根に近い面ほど0
 
         float wallMask =
@@ -194,9 +283,21 @@ export function createNightBuildingShader(
 
         // 壁面を窓の区画に分割
 
+        float spacingX = mix(
+          u_spacingX,
+          2.7,
+          towerMask
+        );
+
+        float spacingY = mix(
+          u_spacingY,
+          4.2,
+          towerMask
+        );
+
         vec2 grid = vec2(
-          horizontal / u_spacingX,
-          height / u_spacingY
+          horizontal / spacingX,
+          height / spacingY
         );
 
         vec2 cell = floor(grid);
@@ -252,11 +353,48 @@ export function createNightBuildingShader(
           vec3(cell, wallId)
         );
 
+        // 高層ビルの階ごとに明暗を変える
+
+        float floorIndex =
+          floor(towerHeight / 4.2);
+
+        float floorRandom =
+          windowHash(
+            vec3(
+              floorIndex,
+              wallId,
+              29.0
+            )
+          );
+
+        // 一部フロアはほとんど消灯
+
+        float floorDensity = mix(
+          0.25,
+          0.58,
+          floorRandom
+        );
+
+        float towerLightRatio =
+          floorDensity;
+
+        float activeLightRatio =
+          mix(
+            u_windowRatio,
+            towerLightRatio,
+            towerMask
+          );
+
         float occupied =
           step(
-            1.0 - u_windowRatio,
+            1.0 - activeLightRatio,
             randomValue
           );
+
+        occupied *= step(
+          0.001,
+          u_windowRatio
+        );
 
         // 暖色と白色の明かり
 
@@ -268,15 +406,18 @@ export function createNightBuildingShader(
         );
 
         vec3 warmLight =
-          vec3(1.0, 0.72, 0.36);
+          vec3(1.0, 0.82, 0.52);
 
         vec3 coolLight =
-          vec3(0.79, 0.87, 1.0);
+          vec3(0.90, 0.95, 1.0);
 
         vec3 windowColor = mix(
           warmLight,
           coolLight,
-          step(0.68, colorVariation)
+          step(
+            mix(0.68, 0.45, towerMask),
+            colorVariation
+          )
         );
 
         // 元のテクスチャが暗い部分を優先
@@ -301,19 +442,134 @@ export function createNightBuildingShader(
           fwidth(grid.y)
         );
 
-        float distanceFade =
+        // 画面上で細かい窓を解像できる割合
+
+        float detailWeight =
           1.0 - smoothstep(
-            0.25,
-            0.85,
+            0.28,
+            0.95,
             footprint
           );
 
-        float lightAmount =
+        // 近距離の個別の窓明かり
+
+        float nearbyLight =
           windowMask
           * occupied
+          * mix(0.78, 1.0, textureHint);
+
+        // 窓の周囲の弱い光
+
+        float haloX =
+          smoothstep(0.02, 0.22, uv.x)
+          * (
+            1.0 - smoothstep(
+              0.78, 0.98, uv.x
+            )
+          );
+
+        float haloY =
+          smoothstep(0.10, 0.32, uv.y)
+          * (
+            1.0 - smoothstep(
+              0.68, 0.90, uv.y
+            )
+          );
+
+        float halo =
+          max(
+            0.0,
+            haloX * haloY - windowMask
+          )
+          * occupied
+          * 0.16;
+
+        nearbyLight += halo;
+
+        // 遠方では複数の窓をまとめた
+        // 光のまとまりとして表現
+
+        vec2 coarseGrid = grid * 0.5;
+
+        vec2 coarseCell =
+          floor(coarseGrid);
+
+        vec2 coarseUV =
+          fract(coarseGrid);
+
+        float coarseRandom =
+          windowHash(
+            vec3(
+              coarseCell + vec2(13.0),
+              wallId
+            )
+          );
+
+        float coarseOccupied =
+          step(
+            1.0 - activeLightRatio,
+            coarseRandom
+          );
+
+        float coarseX =
+          smoothstep(
+            0.17, 0.3, coarseUV.x
+          )
+          * (
+            1.0 - smoothstep(
+              0.70, 0.83, coarseUV.x
+            )
+          );
+
+        float coarseY =
+          smoothstep(
+            0.18, 0.3, coarseUV.y
+          )
+          * (
+            1.0 - smoothstep(
+              0.70, 0.82, coarseUV.y
+            )
+          );
+
+        float coarseLight =
+          coarseX
+          * coarseY
+          * coarseOccupied
+          * 0.62;
+
+        // 遠すぎて光を個別に描画できない場合
+        // 点灯面積に応じた平均的な明るさを残す
+
+        float coarseFootprint =
+          footprint * 0.5;
+
+        float coarseDetail =
+          1.0 - smoothstep(
+            0.30,
+            1.0,
+            coarseFootprint
+          );
+
+        float averageLight =
+          activeLightRatio * 0.17;
+
+        float distantLight = mix(
+          averageLight,
+          coarseLight,
+          coarseDetail
+        );
+
+        float lightAmount = clamp(
+          mix(
+            distantLight,
+            nearbyLight,
+            detailWeight
+          )
           * wallMask
-          * distanceFade
-          * mix(0.35, 1.0, textureHint);
+          * step(0.001, u_windowRatio),
+          0.0,
+          1.0
+        );
 
         vec3 nightColor = mix(
           facadeColor,
@@ -321,12 +577,149 @@ export function createNightBuildingShader(
           lightAmount
         );
 
+        // ==================================
+        // ランドマークタワー専用ライトアップ
+        // ==================================
+
+        // 低層部や周囲の建物への影響を制限
+
+        float landmarkAccentMask =
+          towerMask
+          * wallMask
+          * smoothstep(
+            55.0,
+            85.0,
+            towerHeight
+          );
+
+        // 一般建物より強い窓明かり
+
+        vec3 landmarkWindowLight =
+          vec3(
+            1.0,
+            0.92,
+            0.75
+          );
+
+        float landmarkWindowAmount =
+          clamp(
+            lightAmount * 1.1,
+            0.0,
+            1.0
+          );
+
+        nightColor = mix(
+          nightColor,
+          landmarkWindowLight,
+          landmarkWindowAmount
+            * landmarkAccentMask
+        );
+
+        // 上層階の照明アクセント
+        // 実際の点灯位置を示すものではない
+
+        float upperSection =
+          smoothstep(
+            260.0,
+            265.0,
+            towerHeight
+          )
+          * (
+            1.0 - smoothstep(
+              280.0,
+              284.0,
+              towerHeight
+            )
+          );
+
+        // フロア間に光の帯を作る
+
+        float floorLightBand =
+          smoothstep(
+            0.25,
+            0.4,
+            uv.y
+          )
+          * (
+            1.0 - smoothstep(
+              0.65,
+              0.8,
+              uv.y
+            )
+          );
+
+        float upperLight =
+          upperSection
+          * floorLightBand
+          * landmarkAccentMask;
+
+        nightColor = mix(
+          nightColor,
+          vec3(1.0, 0.88, 0.60),
+          upperLight * 0.85
+        );
+
+        // タワー頂上付近の控えめな白い光
+
+        float crownBand =
+          smoothstep(
+            286.0,
+            289.0,
+            towerHeight
+          )
+          * (
+            1.0 - smoothstep(
+              294.0,
+              297.0,
+              towerHeight
+            )
+          );
+
+        nightColor = mix(
+          nightColor,
+          vec3(0.94, 0.96, 1.0),
+          crownBand
+            * landmarkAccentMask
+            * 0.85
+        );
+
+        // 最終的な建物の夜景色
+
         material.diffuse = mix(
           originalColor,
-          nightColor,
+          clamp(
+            nightColor,
+            vec3(0.0),
+            vec3(1.0)
+          ),
           u_nightStrength
         );
-      }
+      
+        // TOWER_DIAGNOSTIC
+
+        vec3 diagnosticDelta =
+          fsInput.attributes.positionWC -
+          vec3(-3962867.156429, 3368911.683945, 3679066.038750);
+
+        vec3 diagnosticUp =
+          vec3(-0.620620345, 0.527601620, 0.580057685);
+
+        float diagnosticHeight =
+          dot(diagnosticDelta, diagnosticUp);
+
+        float diagnosticDistance = length(
+          diagnosticDelta -
+          diagnosticUp * diagnosticHeight
+        );
+
+        bool diagnosticTower =
+          diagnosticDistance < 85.0 &&
+          diagnosticHeight > 100.0;
+
+        // material.diffuse = diagnosticTower
+        //   ? vec3(1.0, 0.0, 1.0)
+        //   : vec3(0.03, 0.20, 0.85);
+}
     `,
   });
 }

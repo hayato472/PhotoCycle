@@ -199,9 +199,6 @@ export default function SearchConditionPage() {
 
       <div className="search-content">
 
-        <p className="search-description">
-          出発地点や移動手段を設定しよう。
-        </p>
 
         {/* 撮影対象 */}
 
@@ -379,6 +376,7 @@ export default function SearchConditionPage() {
               className="transport-option selected"
               disabled
             >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2" /><path d="m10 22 2-6-2-3 2-5 3 3 3 1M8 11l4-3m0 8 4 1 2 5" /></svg>
               <span>徒歩</span>
               <small>常に有効</small>
             </button>
@@ -391,6 +389,7 @@ export default function SearchConditionPage() {
               aria-pressed={cycle}
               onClick={() => setCycle(!cycle)}
             >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5" cy="17" r="3.5" /><circle cx="19" cy="17" r="3.5" /><path d="m5 17 4-7 4 7H5m8 0 3-7 3 7M8 8h3m4 0h2" /></svg>
               <span>シェアサイクル</span>
               <small>{cycle ? "ON" : "OFF"}</small>
             </button>
@@ -403,6 +402,7 @@ export default function SearchConditionPage() {
               aria-pressed={train}
               onClick={() => setTrain(!train)}
             >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" /><path d="M5 11h14M8 21l2-3m6 3-2-3M8 15h.01M16 15h.01" /></svg>
               <span>鉄道</span>
               <small>{train ? "ON" : "OFF"}</small>
             </button>

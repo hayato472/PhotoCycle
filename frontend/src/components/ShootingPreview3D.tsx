@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import * as Cesium from "cesium";
 
 import {
+  lookAtLandmarkTower,
+} from "../utils/landmarkTowerCamera";
+
+import {
   createNightBuildingShader,
 } from "../utils/nightBuildingRenderer";
 
@@ -61,6 +65,10 @@ export default function ShootingPreview3D({
     useRef<HTMLDivElement | null>(null);
 
   const onCaptureRef = useRef(onCapture);
+
+  const landmarkControlRef = useRef<
+    ((target: "tower" | "original") => void) | null
+  >(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -448,7 +456,7 @@ export default function ShootingPreview3D({
           return;
         }
 
-        // PLATEAU LOD2を読み込む
+        // PLATEAU 標準LODを読み込む
 
         const results = await Promise.allSettled(
           TILESET_CONFIGS.map(async (config) => {
@@ -520,6 +528,27 @@ export default function ShootingPreview3D({
 
         applyShootingCamera(viewer, pose);
 
+        const originalPose = { ...pose };
+
+        landmarkControlRef.current = (target) => {
+          if (
+            cancelled ||
+            !viewer ||
+            viewer.isDestroyed()
+          ) {
+            return;
+          }
+
+          if (target === "tower") {
+            lookAtLandmarkTower(viewer, pose);
+          } else {
+            Object.assign(pose, originalPose);
+            applyShootingCamera(viewer, pose);
+          }
+
+          viewer.scene.requestRender();
+        };
+
         // ピンチ・ドラッグ・ホイール操作
 
         removeControls =
@@ -582,6 +611,7 @@ export default function ShootingPreview3D({
       resizeObserver?.disconnect();
 
       removeControls?.();
+      landmarkControlRef.current = null;
       removeRenderError?.();
 
       if (viewer && !viewer.isDestroyed()) {
@@ -615,6 +645,31 @@ export default function ShootingPreview3D({
         className="shooting-preview-3d-canvas"
         ref={containerRef}
       />
+
+      {!loading && !error && (
+        <div className="landmark-camera-controls">
+
+          <button
+            type="button"
+            onClick={() =>
+              landmarkControlRef.current?.("tower")
+            }
+          >
+            ランドマーク
+          </button>
+
+          <button
+            type="button"
+            aria-label="元の構図に戻す"
+            onClick={() =>
+              landmarkControlRef.current?.("original")
+            }
+          >
+            ↺
+          </button>
+
+        </div>
+      )}
 
       {!loading && !error && (
         <div

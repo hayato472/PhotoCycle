@@ -180,9 +180,21 @@ async function loadTileset(
 
   try {
     tileset = await Cesium3DTileset.fromUrl(
-    config.urls[lod],
-    { ...TILESET_OPTIONS },
-  );
+      config.urls[lod],
+      // Experimental LOD2 cache targets; these are not process memory limits.
+      {
+        ...TILESET_OPTIONS,
+        ...(lod === DETAIL_LOD
+          ? {
+              maximumScreenSpaceError: 128,
+              cacheBytes: 64 * MIB,
+              maximumCacheOverflowBytes: 32 * MIB,
+              dynamicScreenSpaceError: true,
+              preloadFlightDestinations: false,
+            }
+          : {}),
+      },
+    );
 
     createdTilesets += 1;
 

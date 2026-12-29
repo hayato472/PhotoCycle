@@ -12,6 +12,8 @@
 
 .home-header {
   padding: 20px 16px;
+  max-width: 480px;
+  margin: 0 auto;
 }
 
 .home-logo {
@@ -157,4 +159,9 @@
 
 .home-start-button:hover {
   background-color: #c0b7d5;
+}
+
+.home-start-button:focus-visible {
+  outline: 3px solid #f2f0ed;
+  outline-offset: 3px;
 }
