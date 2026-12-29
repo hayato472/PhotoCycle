@@ -8,7 +8,7 @@
 
 ### 1.1 対象機能
 
-現時点で実装および動作検証を完了している主な機能は以下のとおりである。
+現時点で実装および動作検証を行っている主な機能は以下のとおりである。
 
 - PLATEAU建物データの取得および前処理
 - LOD1・LOD2の建物モデル統合
@@ -16,20 +16,48 @@
 - NASA JPL天体暦の取得および整合性検証
 - 太陽および月の位置計算
 - 天体イベント探索
-- 撮影時間帯探索
+- 天体の可視時間帯探索
+- ジオイドモデルによる高さ基準の変換
+- DEMによる撮影候補地点の標高取得
+- 撮影候補地点の生成および空間検索
+- 天体計算と建物遮蔽判定を統合した可視性評価
+- ランドマークの可視性評価
+- 撮影構図の評価および総合スコアリング
+- 気象情報を用いた撮影条件評価
+- 高精度カメラフレーミング
+- 撮影検索および個別撮影条件評価API
 - REST API
 - 自動テストおよびCI
 
-天体計算と建物遮蔽判定を組み合わせた撮影条件評価は、今後の開発対象である。
+高精度フレーミングでは、カメラ方向、必要画角、
+推奨画角および画像内の対象物の境界矩形を計算する。
+
+ただし、DEMを用いた地形遮蔽判定、詳細遮蔽形状の提供、
+シェアサイクルとの連携および到着時刻を考慮した
+撮影ルート推薦については、今後の開発対象とする。
+
+天体の可視時間帯探索と、構図・気象・移動時間を
+統合した撮影可能時間帯探索は区別する。
 
 ### 1.2 関連ドキュメント
 
 | ファイル | 内容 |
 |---|---|
 | plateau_preprocessing.md | PLATEAUデータの取得・前処理 |
-| visibility_engine.md | 建物遮蔽判定エンジンの実装仕様 |
-| astronomy_engine.md | 天体計算エンジンの実装仕様 |
+| plateau_frontend.md | フロントエンドの3D地図表示 |
+| visibility_engine.md | 建物遮蔽判定エンジン |
+| astronomy_engine.md | 天体計算エンジン |
 | astronomy_benchmark.md | 天体計算の精度・性能評価 |
+| geoid_preprocessing.md | ジオイドデータの前処理 |
+| geoid_benchmark.md | ジオイド計算の検証 |
+| vertical_datum_engine.md | 高さ基準の変換 |
+| elevation_engine.md | 標高取得エンジン |
+| celestial_visibility_api.md | 天体可視性評価API |
+| shooting_candidates.md | 撮影候補地点の生成・検索 |
+| weather_engine.md | 気象情報取得・評価 |
+| shooting_search_api.md | 撮影検索・個別評価API |
+| shooting_composition_engine.md | 撮影構図・総合スコアリング |
+| shooting_framing_engine.md | 高精度フレーミング |
 | backend_runtime.md | バックエンドの環境構築・運用 |
 
 ---
@@ -1452,22 +1480,49 @@ MALLOC_ARENA_MAXはLinux/glibc環境を前提とする。
 
 ### 18.3 本番用データ
 
-現在の両エンジンを動作させるために必要な主要ファイル：
+現在の撮影検索機能を動作させるための主要な
+実行時データは以下のとおりである。
 
 ```text
-data/processed/buildings/yokohama_hybrid_mesh.npz
-data/processed/buildings/yokohama_hybrid_report.json
-data/raw/astronomy/de440s.bsp
-data/metadata/astronomy.json
+data/
+├── raw/
+│   ├── astronomy/
+│   │   └── de440s.bsp
+│   └── geoid/
+│       └── jp_gsi_gsigeo2011.tif
+├── processed/
+│   ├── buildings/
+│   │   ├── yokohama_hybrid_mesh.npz
+│   │   └── yokohama_hybrid_report.json
+│   ├── terrain/
+│   │   ├── yokohama_dem.tif
+│   │   └── yokohama_dem_source.tif
+│   ├── candidates/
+│   │   └── shooting_candidates.parquet
+│   └── landmarks/
+│       ├── landmarks.json
+│       └── cosmo_clock_21.npz
+└── metadata/
+    ├── astronomy.json
+    ├── geoid.json
+    ├── dem.json
+    ├── candidates.json
+    ├── landmarks.json
+    └── cosmo_clock_21.json
 ```
 
-これらは現在の両エンジンの実行時データである。
+各ファイルの詳細およびデータ依存関係については、
+第21節および関連する個別仕様書を参照する。
 
-今後の機能追加によって必要ファイルは増加する。
+上記は現行実装に基づく主要ファイル一覧であり、
+独立環境で検証済みの最小配布構成ではない。
 
-本番環境で毎回PLATEAUの大容量ZIPをダウンロードし、全前処理を実行する構成は避ける。
+本番環境で毎回PLATEAUの大容量ZIPをダウンロードし、
+全前処理を実行する構成は避ける。
 
-事前生成したデータを適切な方法で配置する構成を検討する。
+事前生成した実行時データを配置する構成を採用候補とし、
+配布パッケージの作成、ライセンス確認、
+整合性検証および独立環境での起動検証を別途行う。
 
 ### 18.4 起動コマンド例
 
@@ -1645,13 +1700,39 @@ Codespacesの削除によって計測結果が失われる可能性があるた�
 
 ### 20.1 性能
 
-主要なAPI性能目標は12件すべて達成した。
+従来の天体計算・建物遮蔽判定APIに関する
+主要性能目標は12件すべて達成した。
 
 追加性能目標を含めると14件中13件を達成している。
 
-30日間の撮影時間帯探索では、p95が4,099.86msとなり、追加目標の4,000msを超過した。
+30日間の撮影時間帯探索では、
+p95が4,099.86msとなり、
+追加目標の4,000msを超過した。
 
-現段階では、長期間探索の速度よりメモリ使用量の抑制を優先する。
+高精度フレーミングAPI統合後の追加ベンチマークでは、
+以下の平均応答時間を計測した。
+
+| 処理 | 平均応答時間 |
+|---|---:|
+| 通常撮影検索 | 3,050.309ms |
+| 上位1件のフレーミング付き検索 | 3,240.620ms |
+| 上位3件のフレーミング付き検索 | 4,319.861ms |
+| 上位5件のフレーミング付き検索 | 5,180.428ms |
+| 通常個別評価 | 11.684ms |
+| フレーミング付き個別評価 | 234.324ms |
+
+通常検索の暫定目標2秒および上位1件の
+フレーミング付き検索の暫定目標3秒は未達成である。
+
+計測は気象情報取得を無効化し、
+ウォームアップ後に直列実行した結果である。
+実ネットワーク通信時間および同時アクセス時の
+性能は含まない。
+
+今後は通常検索の高速化、計算結果の再利用、
+キャッシュ導入および同時実行時の性能検証を行う。
+
+詳細はshooting_search_api.mdおよび第21節を参照する。
 
 ### 20.2 メモリ
 
@@ -1663,15 +1744,25 @@ MALLOC_ARENA_MAX=2によるメモリ使用量の改善を確認した。
 
 ### 20.3 実装
 
-- 天体計算と建物遮蔽判定の統合
+今後の主な実装課題は以下のとおりである。
+
 - DEMによる地形遮蔽判定
-- 高さ基準の統一
 - 建物モデルの対象範囲外における遮蔽評価
-- 撮影地点候補の探索
-- 撮影構図の評価
-- 気象情報の統合
+- 天体およびランドマークの詳細遮蔽形状の提供
+- フロントエンド表示とバックエンド幾何モデルの整合性検証
+- 撮影候補地点の実際の立入可否および安全性の検証
+- 構図・可視性・気象条件を統合した撮影可能時間帯探索
 - シェアサイクル情報の統合
+- 移動経路および到着時刻の計算
+- 到着時刻を考慮した撮影地点・構図の推薦
 - 撮影ルートの最適化
+
+天体計算と建物遮蔽判定の統合、高さ基準の変換、
+撮影候補地点検索、撮影構図評価、気象情報の統合、
+高精度フレーミングおよび関連APIは実装済みである。
+
+ただし、実装済みであることは、
+現実の撮影可能性や完全な可視性を保証するものではない。
 
 ### 20.4 運用
 
@@ -1687,9 +1778,17 @@ MALLOC_ARENA_MAX=2によるメモリ使用量の改善を確認した。
 ### 20.5 既知の技術的課題
 
 - Starlette TestClientの非推奨警告
+- 天頂付近のPowell法におけるSciPy RuntimeWarning
 - 天体暦の安全な計算期間のステータスAPIへの明示
 - 極端な日付入力に対するオーバーフロー対策
 - 高緯度地域における短時間の状態遷移の追加検証
+- 全テストを単一プロセスで実行した際の途中終了原因の調査
+
+関連テストを個別プロセスで実行した回帰検証では、
+全対象ファイルの正常終了を確認している。
+
+ただし、単一プロセスでの全件実行における
+途中終了原因は特定できていない。
 
 ### 20.6 現段階の評価
 
@@ -1704,3 +1803,273 @@ MALLOC_ARENA_MAX=2によるメモリ使用量の改善を確認した。
 Document: PhotoCycle Backend Runtime and Operations Guide
 Last Updated: 2026-12-25
 Status: Development runtime documented; production validation pending
+## 21. 撮影検索・高精度フレーミング機能
+
+本節は撮影検索APIおよび高精度フレーミング統合後の
+バックエンド構成を記録する。
+
+既存セクションに記載された開発状況や必要データの一覧と
+差異がある場合、撮影検索機能については本節を優先する。
+
+### 21.1 実装済み機能
+
+- 撮影候補地点の検索
+- 太陽および月の位置計算
+- PLATEAU建物メッシュによる遮蔽判定
+- 天体可視性評価
+- ランドマーク可視性評価
+- 通常構図評価
+- 詳細構図評価
+- 気象評価
+- 総合撮影スコア
+- 撮影候補ランキング
+- 高精度フレーミング
+- 推奨水平・垂直画角
+- 画像内の投影境界矩形
+
+### 21.2 必要なデータ
+
+デフォルトのDATA_DIRをリポジトリ直下のdataとした場合、
+撮影検索サービスおよび関連サービスが使用する主なファイルは
+以下のとおりである。
+
+| 用途 | ファイル |
+|---|---|
+| 建物メッシュ | data/processed/buildings/yokohama_hybrid_mesh.npz |
+| 建物メッシュ情報 | data/processed/buildings/yokohama_hybrid_report.json |
+| 天体暦 | data/raw/astronomy/de440s.bsp |
+| 天体暦情報 | data/metadata/astronomy.json |
+| ジオイド | data/raw/geoid/jp_gsi_gsigeo2011.tif |
+| ジオイド情報 | data/metadata/geoid.json |
+| DEM | data/processed/terrain/yokohama_dem.tif |
+| DEM出典情報 | data/processed/terrain/yokohama_dem_source.tif |
+| DEMメタデータ | data/metadata/dem.json |
+| 撮影候補地点 | data/processed/candidates/shooting_candidates.parquet |
+| 候補地点情報 | data/metadata/candidates.json |
+| ランドマーク定義 | data/processed/landmarks/landmarks.json |
+| 合成ランドマーク | data/processed/landmarks/cosmo_clock_21.npz |
+| ランドマーク情報 | data/metadata/landmarks.json |
+| 合成モデル情報 | data/metadata/cosmo_clock_21.json |
+
+実際の参照パスはバックエンドの設定を正とする。
+
+上記は実行時に使用するデータの一覧であり、
+全ファイルが撮影検索サービスの必須依存関係であることを
+意味しない。
+
+### 21.3 データ共有上の注意
+
+以下のディレクトリはGit管理対象外である。
+
+- data/raw/
+- data/processed/
+- data/visualization/
+- data/cache/
+
+したがって、GitHubからリポジトリを取得しただけでは、
+実データによる撮影検索を実行できない場合がある。
+
+必要なデータを別途取得または生成する必要がある。
+
+実行用データパッケージの作成と、
+新規環境での再現性検証は今後の作業とする。
+
+### 21.4 サービス依存関係
+
+撮影検索サービスは主に以下の機能を利用する。
+
+- 建物メッシュおよびレイキャスティング
+- 天体位置計算
+- ジオイドによる高さ変換
+- 撮影候補地点リポジトリ
+- ランドマークリポジトリ
+- 天体可視性評価
+- 気象評価
+
+気象情報が利用できない場合でも、
+撮影検索は継続可能である。
+
+### 21.5 起動
+
+```bash
+cd /workspaces/PhotoCycle/backend
+source .venv/bin/activate
+
+python -m uvicorn src.main:app \
+    --host 0.0.0.0 \
+    --port 8000
+```
+
+### 21.6 準備状態の確認
+
+```bash
+curl -sS \
+    http://127.0.0.1:8000/api/shooting/status \
+    | python -m json.tool
+```
+
+実データをロードした環境での確認値:
+
+- ready: true
+- candidate_count: 6692
+- landmark_count: 11
+- synthetic_model_count: 1
+
+ready=falseの場合、起動ログおよびデータファイルの
+存在を確認する。
+
+/api/healthが正常でも、
+撮影検索サービスが利用できるとは限らない。
+
+### 21.7 撮影検索の動作確認
+
+```bash
+curl -sS --max-time 120 \
+    -X POST \
+    http://127.0.0.1:8000/api/shooting/search \
+    -H "Content-Type: application/json" \
+    -d '{
+        "latitude": 35.4549,
+        "longitude": 139.6314,
+        "radius_m": 2000,
+        "body": "sun",
+        "datetime_value": "2026-12-29T16:00:00+09:00",
+        "quality": "standard",
+        "limit": 3,
+        "include_framing": true,
+        "framing_limit": 3
+    }' | python -m json.tool
+```
+
+### 21.8 テスト
+
+```bash
+cd /workspaces/PhotoCycle/backend
+
+python -m pytest \
+    tests/test_shooting_framing_api.py \
+    tests/test_shooting_framing_service.py \
+    -v --tb=short
+```
+
+確認結果:
+
+- APIテスト: 26件成功
+- 専用サービステスト: 12件成功
+- 合計: 38件成功
+
+既存アルゴリズムの回帰テスト:
+
+```bash
+python -m pytest \
+    tests/test_camera_framing.py \
+    tests/test_framed_composition.py \
+    tests/test_framing_optimizer.py \
+    tests/test_framing_verification.py \
+    -q
+```
+
+確認結果: 450件成功
+
+バックエンド全体のテストについては、
+全テストファイルの個別実行に成功した実績がある。
+
+全件を単一プロセスで実行した際の途中終了については、
+原因を確定できていない。
+
+### 21.9 性能ベンチマーク
+
+起動中のバックエンドサーバーを停止してから実行する。
+
+```bash
+cd /workspaces/PhotoCycle/backend
+
+/usr/bin/time -v env PYTHONPATH=. python \
+    ../preprocessing/validation/benchmark_shooting_framing_api.py \
+    --repeat 5 \
+    --output /tmp/photocycle-framing-benchmark.json
+```
+
+計測結果:
+
+| 項目 | 実測値 |
+|---|---:|
+| バックエンド起動 | 3.049秒 |
+| 通常検索 | 3.050秒 |
+| 詳細検索1件 | 3.241秒 |
+| 詳細検索3件 | 4.320秒 |
+| 詳細検索5件 | 5.180秒 |
+| 通常個別評価 | 11.684ms |
+| 詳細個別評価 | 234.324ms |
+| 最大RSS | 707764 KiB |
+| 全体実行時間 | 90.32秒 |
+| スワップ発生回数 | 0 |
+| 終了ステータス | 0 |
+
+外部気象API無効、FastAPI TestClient、
+ウォームアップ済み、各条件5回の逐次実行である。
+
+実際のネットワーク通信や同時アクセス性能は含まない。
+
+### 21.10 フロントエンドとの推奨連携
+
+通常検索で候補一覧を取得し、
+候補選択時に高精度個別評価を実行する方式を推奨する。
+
+詳細仕様:
+
+- shooting_search_api.md
+- shooting_composition_engine.md
+- shooting_framing_engine.md
+
+### 21.11 残存課題
+
+- 通常検索2秒以内の暫定性能目標
+- リクエスト間キャッシュの導入
+- 詳細な遮蔽形状のAPI提供
+- 地形遮蔽の評価
+- 実行用データの共有
+- 新規環境での再現性検証
+- 外部通信を含む性能評価
+- 同時アクセスおよび長時間稼働の検証
+- Starlette TestClientに関する非推奨警告
+- 実際の撮影画像との比較検証
+cd /workspaces/PhotoCycle
+
+cat >> docs/backend_runtime.md <<'EOF'
+
+### 21.12 API統合後の最終回帰検証
+
+高精度フレーミングAPI統合後に、
+関連する17個のテストファイルを個別プロセスで実行した。
+
+| 項目 | 結果 |
+|---|---:|
+| 対象テストファイル | 17 |
+| 成功ファイル | 17 |
+| 失敗ファイル | 0 |
+| 成功テスト | 1304 |
+| 失敗テスト | 0 |
+| 警告 | 11 |
+
+検証対象:
+
+- 撮影候補地点API
+- 天体可視性および可視性API
+- 通常・詳細構図評価
+- カメラフレーミング
+- 最適化目的関数
+- カメラ方向最適化
+- 天頂付近の最適化
+- 投影境界および幾何学的検証
+- バッチレイカバレッジ判定
+- 高精度フレーミングサービス
+- 高精度フレーミングAPI
+
+Starlette TestClientに関する非推奨警告3件と、
+天頂付近のPowell法に関するSciPy RuntimeWarning
+8件が発生したが、全テストが成功した。
+
+本検証は関連テストの回帰検証であり、
+バックエンド全テストの一括実行結果ではない。
+EOF

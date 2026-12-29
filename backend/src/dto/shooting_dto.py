@@ -27,6 +27,25 @@ class ShootingRequestBase(BaseModel):
         SamplingQuality.STANDARD
     )
 
+    include_framing: bool = Field(
+        default=False,
+        strict=True,
+    )
+
+    aspect_ratio: float = Field(
+        default=4.0 / 3.0,
+        ge=0.5,
+        le=3.0,
+        strict=True,
+    )
+
+    margin_ratio: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=0.5,
+        strict=True,
+    )
+
 
 class ShootingEvaluateRequest(ShootingRequestBase):
 
@@ -71,5 +90,12 @@ class ShootingSearchRequest(ShootingRequestBase):
         default=20,
         ge=1,
         le=50,
+        strict=True,
+    )
+
+    framing_limit: int = Field(
+        default=3,
+        ge=1,
+        le=5,
         strict=True,
     )
