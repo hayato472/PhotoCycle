@@ -18,13 +18,9 @@ from src.algorithm.composition.camera_projection import (
     unproject_directions,
 )
 
-from src.algorithm.composition.celestial_projection import (
-    MIN_FORWARD_DEPTH,
-    minimum_disk_forward_depth,
-)
-
 from src.algorithm.composition.celestial_projection_bounds import (
     calculate_celestial_projection_bounds,
+    try_calculate_celestial_projection_bounds,
 )
 
 from src.algorithm.composition.landmark_projection_bounds import (
@@ -455,10 +451,12 @@ def optimize_camera_framing(
 
             return None
 
-        if minimum_disk_forward_depth(
+        # The disk bounds calculation already checks the forward depth.
+        celestial_bounds = try_calculate_celestial_projection_bounds(
             frame,
             disk,
-        ) <= MIN_FORWARD_DEPTH:
+        )
+        if celestial_bounds is None:
 
             infeasible_evaluation_count += 1
 
@@ -468,13 +466,6 @@ def optimize_camera_framing(
             calculate_prepared_landmark_projection_bounds(
                 frame,
                 prepared_geometry,
-            )
-        )
-
-        celestial_bounds = (
-            calculate_celestial_projection_bounds(
-                frame,
-                disk,
             )
         )
 

@@ -135,17 +135,25 @@ def calculate_celestial_projection_bounds(
 ) -> CelestialProjectionBounds:
     """Calculate the continuous disk's perspective extrema."""
 
-    minimum_depth = minimum_disk_forward_depth(
-        frame=frame,
-        disk=disk,
-    )
-
-    if minimum_depth <= MIN_FORWARD_DEPTH:
+    bounds = try_calculate_celestial_projection_bounds(frame, disk)
+    if bounds is None:
 
         raise ValueError(
             "Celestial disk is outside "
             "the forward projection domain"
         )
+
+    return bounds
+
+
+def try_calculate_celestial_projection_bounds(
+    frame: CameraFrame,
+    disk: CelestialDisk,
+) -> CelestialProjectionBounds | None:
+    """Return None for infeasible depth. Propagate numerical errors."""
+    minimum_depth = minimum_disk_forward_depth(frame=frame, disk=disk)
+    if minimum_depth <= MIN_FORWARD_DEPTH:
+        return None
 
     center = disk.center_direction
 

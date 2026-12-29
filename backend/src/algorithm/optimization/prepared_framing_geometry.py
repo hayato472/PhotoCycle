@@ -247,13 +247,20 @@ def calculate_prepared_landmark_projection_bounds(
             "Non-finite landmark projection"
         )
 
-    minimum = projected.min(axis=0)
-    maximum = projected.max(axis=0)
+    # Reduce the two strided columns separately. This avoids the slow
+    # two-element reduction loop without dropping any projected vertices.
+    x = projected[:, 0]
+    y = projected[:, 1]
+    min_x = float(x.min())
+    min_y = float(y.min())
+    max_x = float(x.max())
+    max_y = float(y.max())
 
-    min_x = float(minimum[0])
-    min_y = float(minimum[1])
-    max_x = float(maximum[0])
-    max_y = float(maximum[1])
+    # Different reduction orders may choose a different sign for tied zeros.
+    if min_x == 0.0 or min_y == 0.0:
+        min_x, min_y = map(float, projected.min(axis=0))
+    if max_x == 0.0 or max_y == 0.0:
+        max_x, max_y = map(float, projected.max(axis=0))
 
     width = max_x - min_x
     height = max_y - min_y
