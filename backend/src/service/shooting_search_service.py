@@ -59,6 +59,11 @@ from src.service.shooting_framing_service import (
     build_shooting_framing,
 )
 
+from dataclasses import replace
+
+from src.model.vertical_datum import HeightReference
+
+
 
 class ShootingSearchService:
 
@@ -107,6 +112,41 @@ class ShootingSearchService:
             and self.landmarks.is_loaded
             and self.celestial.is_ready
         )
+
+    def check_occlusion_mask(
+        self,
+        latitude,
+        longitude,
+        height_m,
+        height_reference: HeightReference | str,
+        body,
+        datetime_value,
+        resolution=64,
+    ):
+        """Evaluate occlusion using the shooting model."""
+
+        if not self.is_ready:
+            raise RuntimeError(
+                "Shooting search service unavailable."
+            )
+
+        result = self.celestial.check_mask(
+            latitude=latitude,
+            longitude=longitude,
+            height_m=height_m,
+            height_reference=height_reference,
+            body=body,
+            datetime_value=datetime_value,
+            resolution=resolution,
+            occlusion_engine=self.celestial_engine,
+        )
+
+        return replace(
+            result,
+            building_model="plateau_with_synthetic_landmarks",
+        )
+
+
 
     def get_landmarks(self):
 

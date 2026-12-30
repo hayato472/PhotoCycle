@@ -17,6 +17,10 @@ from src.algorithm.visibility.disk_sampling import (
 from src.service.celestial_visibility_service import (
     CelestialVisibilityService,
 )
+from src.dto.celestial_visibility_dto import (
+    VisibilityMaskRequest,
+    VisibilityMaskResponse,
+)
 
 from src.dto.celestial_visibility_dto import (
     MAX_BATCH_SIZE,
@@ -270,4 +274,71 @@ def check_visibility_auto(
         visibility=VisibilityCheckResponse.from_result(
             result
         ),
+    )
+
+@router.post(
+    "/mask",
+    response_model=VisibilityMaskResponse,
+)
+def check_visibility_mask(
+    payload: VisibilityMaskRequest,
+    request: Request,
+    service: CelestialVisibilityService = Depends(
+        get_service
+    ),
+):
+    """Calculate a detailed celestial occlusion mask."""
+
+    parameters = payload.model_dump(
+        mode="python"
+    )
+
+    building_model = parameters.pop(
+        "building_model"
+    )
+
+    try:
+
+        if building_model == "plateau":
+
+            result = service.check_mask(
+                **parameters
+            )
+
+        else:
+
+            shooting_service = getattr(
+                request.app.state,
+                "shooting_service",
+                None,
+            )
+
+            if (
+                shooting_service is None
+                or not shooting_service.is_ready
+            ):
+
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "Composite building model "
+                        "is unavailable."
+                    ),
+                )
+
+            result = (
+                shooting_service.check_occlusion_mask(
+                    **parameters
+                )
+            )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    return VisibilityMaskResponse.from_result(
+        result
     )

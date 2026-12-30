@@ -3,7 +3,7 @@
 import numpy as np
 
 from shapely import covers, linestrings
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
@@ -224,9 +224,21 @@ class RayCoverageEvaluator:
         result[indices[stationary]] = True
         moving = indices[~stationary]
         if moving.size:
-            segments = np.empty((moving.size, 2, 2), dtype=np.float64)
-            segments[:, 0] = origin_xy
-            segments[:, 1] = endpoints[~stationary]
-            result[moving] = covers(self.region, linestrings(segments))
-
+            moving_endpoints = endpoints[~stationary]
+            all_covered = False
+            # Every segment lies inside the envelope, so coverage of it is sufficient.
+            # Small batches and uncertain envelopes use the exact segment test.
+            if moving.size >= 32:
+                lower = np.minimum(moving_endpoints.min(axis=0), origin[:2])
+                upper = np.maximum(moving_endpoints.max(axis=0), origin[:2])
+                all_covered = np.all(lower < upper) and self.prepared_region.covers(
+                    box(*lower, *upper)
+                )
+            if all_covered:
+                result[moving] = True
+            else:
+                segments = np.empty((moving.size, 2, 2), dtype=np.float64)
+                segments[:, 0] = origin_xy
+                segments[:, 1] = moving_endpoints
+                result[moving] = covers(self.region, linestrings(segments))
         return result

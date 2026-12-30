@@ -29,6 +29,7 @@
 | POST | /api/celestial-visibility/check |
 | POST | /api/celestial-visibility/batch |
 | POST | /api/celestial-visibility/windows |
+| POST | /api/celestial-visibility/mask |
 
 Swagger UI: /docs
 
@@ -291,3 +292,49 @@ or concurrent-user load performance.
 visible_fractionは実際の撮影成功率ではない。
 
 判定不能領域を可視領域として扱ってはならない。
+
+## 13. Detailed occlusion mask
+
+`POST /api/celestial-visibility/mask` は、指定時刻の天体円盤を格子状に分類する。
+
+必須項目は `latitude`, `longitude`, `height_m`, `height_reference`, `body`, `datetime_value`。日時はタイムゾーン付きで指定する。
+
+`resolution` は 16, 32, 64, 128 のいずれか（既定値 64）。`building_model` は `plateau`（既定値）または `plateau_with_synthetic_landmarks`。
+
+例: `{"latitude":35.4549,"longitude":139.6314,"height_m":400.0,"height_reference":"orthometric","body":"sun","datetime_value":"2027-01-01T12:00:00+09:00","resolution":64}`
+
+応答の `mask` は `resolution` × `resolution` の整数配列。`coordinate_system` は `equal_solid_angle_disk_top_left` で、行は上から下へ進む。
+
+`mask_legend`: 0 は円盤外、1 は建物による遮蔽なし、2 は建物による遮蔽、3 は地平線下、4 は不明。
+
+`sample_count` は円盤内セルの数、`outside_count` は円盤外セルの数。各分類の count はセル数、fraction は円盤内セルに対する割合で、該当領域の立体角比の近似値。
+
+結果は `approximate=true`。地形と天気は評価せず、建物遮蔽なしは実際の可視性を保証しない。
+
+無効な入力は HTTP 422、必要なサービスが利用できない場合は HTTP 503 を返す。
+`
+### Detailed mask verification (2026-12-30)
+
+Codespaces, `feature/detailed-celestial-occlusion` working tree; these results are separate from the earlier snapshot in section 11.
+
+- `cd backend && pytest -q tests/test_celestial_occlusion*.py tests/test_disk_grid_sampling.py tests/test_ray_classification.py`: 372 passed, 1 warning.
+- `cd backend && pytest -q -m "not integration"`: 4627 passed, 412 deselected, 9 warnings.
+- `cd backend && pytest -q -m integration`: 412 passed, 4627 deselected, 1 warning.
+
+#### Partial PLATEAU mesh regression
+
+The integration test uses the PLATEAU mesh in code `53391540` at 35.4549, 139.6314, with a 287 m orthometric observer height and Sun at 2027-01-01 12:00 +09:00. The height was selected to intersect a modeled edge.
+
+In this Codespaces run, visible fractions at resolutions 16, 32, 64 and 128 were approximately 0.486, 0.479, 0.480 and 0.480. The test checks for both visible and blocked samples, no unknown or below-horizon samples, and the mask contract.
+
+This is a regression characterization of the model output, not independent field or photo ground truth. Real-world accuracy validation remains open.
+
+- `cd backend && pytest -q tests/test_celestial_occlusion_service.py -k partial_real_building_occlusion`: 4 passed, 26 deselected, 1 warning.
+
+#### Local performance check
+
+Run `cd backend && python benchmark_celestial_mask.py --iterations 50` with the configured PLATEAU data available. This opt-in benchmark makes sequential in-process TestClient requests for visible (400 m) and partial (287 m) cases at resolutions 16, 32, 64 and 128. It reports wall-clock p50/p95 and service elapsed p50 after a warmup; startup is reported separately. It is not a network or production load test.
+
+A single local before/after comparison (50 measured requests per case) of the coverage-envelope fast path gave partial resolution 64 wall p50/p95 of 15.39/20.25 ms before and 8.69/11.25 ms after; at 128 it was 25.08/38.80 ms before and 16.45/24.00 ms after. Service p50 at 128 was 21.14 ms before and 12.45 ms after. The partial visible fraction was 0.480 in both runs. These values depend on the environment and are not an SLA or a general speedup claim.
+
+For batches of at least 32 moving rays, the coverage evaluator first checks whether the nondegenerate rectangle enclosing the origin and endpoints is covered. If so every segment is covered; otherwise it retains the exact segment predicate. `tests/test_ray_coverage_batch.py` covers the shortcut and fallback, including a hole, degenerate bounds and a small batch.
