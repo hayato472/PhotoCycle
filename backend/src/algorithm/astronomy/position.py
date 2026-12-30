@@ -325,3 +325,182 @@ class CelestialPositionCalculator:
             results.append(result)
 
         return results
+
+
+    def calculate_observers(
+        self,
+        body: CelestialBody,
+        observers: Sequence[Observer],
+        datetime_value: datetime,
+    ) -> list[CelestialPosition]:
+        """同一時刻における複数観測地点の天体位置を一括計算する。"""
+
+        if not self.repository.is_loaded:
+            raise RuntimeError(
+                "Ephemeris repository is not loaded."
+            )
+
+        body = CelestialBody(body)
+
+        datetime_utc = self._normalize_datetime(
+            datetime_value
+        )
+
+        observers = tuple(observers)
+
+        for observer in observers:
+            self._validate_observer(observer)
+
+        if not observers:
+            return []
+
+        # 一時配列のメモリ使用量を抑制する。
+        chunk_size = 1024
+
+        results = []
+
+        for start in range(
+            0, len(observers), chunk_size
+        ):
+            chunk = observers[
+                start:start + chunk_size
+            ]
+
+            results.extend(
+                self._calculate_observer_chunk(
+                    body,
+                    chunk,
+                    datetime_utc,
+                )
+            )
+
+        return results
+
+    def _calculate_observer_chunk(
+        self,
+        body: CelestialBody,
+        observers: Sequence[Observer],
+        datetime_utc: datetime,
+    ) -> list[CelestialPosition]:
+        """観測地点の部分集合をベクトル化して計算する。"""
+
+        ephemeris = self.repository.ephemeris
+        timescale = self.repository.timescale
+
+        count = len(observers)
+
+        latitudes = np.asarray(
+            [o.latitude for o in observers],
+            dtype=np.float64,
+        )
+
+        longitudes = np.asarray(
+            [o.longitude for o in observers],
+            dtype=np.float64,
+        )
+
+        heights = np.asarray(
+            [o.ellipsoid_height_m for o in observers],
+            dtype=np.float64,
+        )
+
+        times = timescale.from_datetimes(
+            [datetime_utc] * count
+        )
+
+        self._validate_coverage(times)
+
+        location = wgs84.latlon(
+            latitude_degrees=latitudes,
+            longitude_degrees=longitudes,
+            elevation_m=heights,
+        )
+
+        observer_vector = (
+            ephemeris["earth"] + location
+        )
+
+        apparent = (
+            observer_vector
+            .at(times)
+            .observe(ephemeris[body.value])
+            .apparent()
+        )
+
+        altitude, azimuth, distance = apparent.altaz()
+
+        altitudes = np.asarray(
+            altitude.degrees,
+            dtype=np.float64,
+        )
+
+        azimuths = np.asarray(
+            azimuth.degrees,
+            dtype=np.float64,
+        ) % 360.0
+
+        distances = np.asarray(
+            distance.km,
+            dtype=np.float64,
+        )
+
+        radius_km = (
+            self.SUN_RADIUS_KM
+            if body == CelestialBody.SUN
+            else self.MOON_RADIUS_KM
+        )
+
+        diameters = self._angular_diameter(
+            radius_km,
+            distances,
+        )
+
+        phase_angles = None
+        illuminations = None
+
+        if body == CelestialBody.MOON:
+
+            phase_angles = np.asarray(
+                almanac.moon_phase(
+                    ephemeris,
+                    times,
+                ).degrees,
+                dtype=np.float64,
+            ) % 360.0
+
+            illuminations = np.clip(
+                np.asarray(
+                    apparent.fraction_illuminated(
+                        ephemeris["sun"]
+                    ) * 100.0,
+                    dtype=np.float64,
+                ),
+                0.0,
+                100.0,
+            )
+
+        return [
+            CelestialPosition(
+                body=body,
+                observer=observer,
+                datetime_utc=datetime_utc,
+                azimuth_deg=float(azimuths[index]),
+                altitude_deg=float(altitudes[index]),
+                distance_km=float(distances[index]),
+                angular_diameter_deg=float(
+                    diameters[index]
+                ),
+                phase_angle_deg=(
+                    float(phase_angles[index])
+                    if phase_angles is not None
+                    else None
+                ),
+                illumination_percent=(
+                    float(illuminations[index])
+                    if illuminations is not None
+                    else None
+                ),
+                refraction_applied=False,
+            )
+            for index, observer in enumerate(observers)
+        ]

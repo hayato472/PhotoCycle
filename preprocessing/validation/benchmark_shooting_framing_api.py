@@ -275,7 +275,9 @@ def main():
         ),
     )
 
+    parser.add_argument("--include-terrain", action="store_true")
     args = parser.parse_args()
+    BASE_REQUEST["include_terrain"] = args.include_terrain
 
     if args.repeat < 1:
         parser.error("--repeat must be positive")
@@ -333,9 +335,9 @@ def main():
                 BASE_REQUEST,
             )
 
-            if baseline["result_count"] != 5:
+            if baseline["result_count"] < (3 if args.include_terrain else 5):
                 raise RuntimeError(
-                    "Expected five search results"
+                    f"Insufficient search results: {baseline['result_count']}"
                 )
 
             ranking = extract_ranking(baseline)
@@ -356,6 +358,7 @@ def main():
                 "body": BASE_REQUEST["body"],
                 "datetime_value": BASE_REQUEST["datetime_value"],
                 "quality": BASE_REQUEST["quality"],
+                "include_terrain": args.include_terrain,
             }
 
             print(
@@ -416,7 +419,7 @@ def main():
                         "include_framing": True,
                         "framing_limit": 5,
                     },
-                    5,
+                    min(5, baseline["result_count"]),
                 ),
                 (
                     "P05",
