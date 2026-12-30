@@ -99,8 +99,19 @@ def get_landmarks(
     }
 
 
+def _shooting_parameters(request, payload):
+    parameters = payload.model_dump()
+    if parameters.pop("include_terrain"):
+        dem = getattr(request.app.state, "dem_repository", None)
+        if dem is None or not dem.is_loaded:
+            raise HTTPException(status_code=503, detail="Terrain DEM unavailable.")
+        parameters["terrain_repository"] = dem
+    return parameters
+
+
 @router.post("/evaluate")
 def evaluate(
+    request: Request,
     payload: ShootingEvaluateRequest,
     service: ShootingSearchService = Depends(
         get_shooting_service
@@ -110,7 +121,7 @@ def evaluate(
     try:
 
         return service.evaluate(
-            **payload.model_dump()
+            **_shooting_parameters(request, payload)
         )
 
     except ValueError as exc:
@@ -123,6 +134,7 @@ def evaluate(
 
 @router.post("/search")
 def search(
+    request: Request,
     payload: ShootingSearchRequest,
     service: ShootingSearchService = Depends(
         get_shooting_service
@@ -132,7 +144,7 @@ def search(
     try:
 
         return service.search(
-            **payload.model_dump()
+            **_shooting_parameters(request, payload)
         )
 
     except ValueError as exc:

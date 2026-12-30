@@ -18,6 +18,7 @@ from src.algorithm.composition.conservative_filter import (
     conservative_composition_mask,
 )
 
+from src.algorithm.visibility.terrain_occlusion import apply_terrain
 from src.algorithm.visibility.celestial_disk import (
     CelestialDisk,
 )
@@ -122,6 +123,8 @@ class ShootingSearchService:
         body,
         datetime_value,
         resolution=64,
+        *,
+        terrain_repository=None,
     ):
         """Evaluate occlusion using the shooting model."""
 
@@ -139,6 +142,7 @@ class ShootingSearchService:
             datetime_value=datetime_value,
             resolution=resolution,
             occlusion_engine=self.celestial_engine,
+            terrain_repository=terrain_repository,
         )
 
         return replace(
@@ -260,6 +264,8 @@ class ShootingSearchService:
         position,
         grid_azimuth,
         quality,
+        terrain_repository=None,
+        search_only=False,
     ):
 
         disk = CelestialDisk(
@@ -299,11 +305,22 @@ class ShootingSearchService:
                 dtype=bool,
             )
 
-        return self.celestial_engine.evaluate_samples(
+        visibility = self.celestial_engine.evaluate_samples(
             origin=origin,
             samples=samples,
             coverage_mask=coverage_mask,
         )
+
+        if terrain_repository is None:
+            return visibility
+        # Terrain can remove clear rays but cannot make a rejected fraction eligible.
+        if search_only and visibility.clear_fraction < 0.50:
+            return visibility
+        statuses = apply_terrain(
+            visibility.ray_statuses, samples.directions, terrain_repository,
+            candidate.latitude, candidate.longitude, candidate.orthometric_height_m,
+        )
+        return self.celestial_engine.aggregate_statuses(samples, statuses)
 
     def _evaluate_pair(
         self,
@@ -317,6 +334,7 @@ class ShootingSearchService:
         weather_result,
         distance_m,
         quality=SamplingQuality.STANDARD,
+        terrain_checked=False,
     ):
 
         composition = self._get_composition(
@@ -433,7 +451,7 @@ class ShootingSearchService:
             "weather": asdict(weather_score),
             "score": asdict(score),
             "approximate": True,
-            "terrain_checked": False,
+            "terrain_checked": terrain_checked,
             "access_verified": candidate.access_verified,
             "full_visibility_confirmed": False,
         }
@@ -502,6 +520,7 @@ class ShootingSearchService:
         include_framing=False,
         aspect_ratio=4.0 / 3.0,
         margin_ratio=0.10,
+        terrain_repository=None,
     ):
 
         if not self.is_ready:
@@ -540,9 +559,11 @@ class ShootingSearchService:
             position,
             grid_azimuth,
             quality,
+        terrain_repository=terrain_repository,
         )
 
         result = self._evaluate_pair(
+            terrain_checked=terrain_repository is not None,
             candidate=candidate,
             landmark=landmark,
             body=body,
@@ -583,6 +604,7 @@ class ShootingSearchService:
         framing_limit=3,
         aspect_ratio=4.0 / 3.0,
         margin_ratio=0.10,
+        terrain_repository=None,
     ):
 
         start = perf_counter()
@@ -811,6 +833,8 @@ class ShootingSearchService:
                     position,
                     grid_azimuth,
                     quality,
+                terrain_repository=terrain_repository,
+                search_only=True,
                 )
 
                 celestial_cache[key] = (
@@ -832,6 +856,7 @@ class ShootingSearchService:
                 continue
 
             result = self._evaluate_pair(
+                terrain_checked=terrain_repository is not None,
                 candidate=candidate,
                 landmark=landmark,
                 body=body,

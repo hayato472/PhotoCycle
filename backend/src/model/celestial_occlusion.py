@@ -26,14 +26,11 @@ class CelestialOcclusionResult:
     building_model: str
 
     elapsed_ms: float
+    terrain_checked: bool = False
 
     @property
     def approximate(self) -> bool:
         return True
-
-    @property
-    def terrain_checked(self) -> bool:
-        return False
 
     @property
     def weather_checked(self) -> bool:

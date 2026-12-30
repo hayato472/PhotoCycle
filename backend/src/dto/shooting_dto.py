@@ -27,6 +27,7 @@ class ShootingRequestBase(BaseModel):
         SamplingQuality.STANDARD
     )
 
+    include_terrain: bool = Field(default=False, strict=True)
     include_framing: bool = Field(
         default=False,
         strict=True,

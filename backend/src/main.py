@@ -173,6 +173,13 @@ async def lifespan(app: FastAPI):
             )
 
             dem_repository.load()
+            if settings.terrain_relief_sha256:
+                try:
+                    dem_repository.load_relief(settings.terrain_relief_sha256)
+                except Exception:
+                    logger.exception("Optional relief unavailable, using DEM alone")
+                else:
+                    logger.info("Terrain relief bounds enabled")
 
             app.state.dem_repository = dem_repository
 

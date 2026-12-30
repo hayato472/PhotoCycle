@@ -278,7 +278,7 @@ or concurrent-user load performance.
 
 ## 12. Limitations
 
-- 地形による遮蔽は未考慮。
+- 地形による遮蔽は詳細マスクで明示的に有効化した場合のみ考慮。
 - 雲量や気象条件は未考慮。
 - 大気差は未考慮。
 - 月の照明部分と遮蔽領域の重なりは未考慮。
@@ -305,11 +305,11 @@ visible_fractionは実際の撮影成功率ではない。
 
 応答の `mask` は `resolution` × `resolution` の整数配列。`coordinate_system` は `equal_solid_angle_disk_top_left` で、行は上から下へ進む。
 
-`mask_legend`: 0 は円盤外、1 は建物による遮蔽なし、2 は建物による遮蔽、3 は地平線下、4 は不明。
+`mask_legend`: 0 は円盤外、1 は対象モデルで遮蔽なし、2 は対象モデルで遮蔽、3 は地平線下、4 は不明。
 
 `sample_count` は円盤内セルの数、`outside_count` は円盤外セルの数。各分類の count はセル数、fraction は円盤内セルに対する割合で、該当領域の立体角比の近似値。
 
-結果は `approximate=true`。地形と天気は評価せず、建物遮蔽なしは実際の可視性を保証しない。
+結果は `approximate=true`。既定では地形と天気は評価せず、建物遮蔽なしは実際の可視性を保証しない。
 
 無効な入力は HTTP 422、必要なサービスが利用できない場合は HTTP 503 を返す。
 `
@@ -338,3 +338,25 @@ Run `cd backend && python benchmark_celestial_mask.py --iterations 50` with the 
 A single local before/after comparison (50 measured requests per case) of the coverage-envelope fast path gave partial resolution 64 wall p50/p95 of 15.39/20.25 ms before and 8.69/11.25 ms after; at 128 it was 25.08/38.80 ms before and 16.45/24.00 ms after. Service p50 at 128 was 21.14 ms before and 12.45 ms after. The partial visible fraction was 0.480 in both runs. These values depend on the environment and are not an SLA or a general speedup claim.
 
 For batches of at least 32 moving rays, the coverage evaluator first checks whether the nondegenerate rectangle enclosing the origin and endpoints is covered. If so every segment is covered; otherwise it retains the exact segment predicate. `tests/test_ray_coverage_batch.py` covers the shortcut and fallback, including a hole, degenerate bounds and a small batch.
+
+
+### 詳細マスクでの近距離地形判定
+
+`POST /api/celestial-visibility/mask` の JSON に `"include_terrain": true` を加えると、両方の建物モデルで地形も判定する。省略時は false。文字列・数値・null は 422、指定時に DEM が未準備なら 503 を返す。撮影検索と個別評価でも指定できる。通常の可視率と時間帯探索には適用しない。
+
+地形判定では観測点の標高（正標高）と EPSG:6677 の方位を使う。最も近い 0.05 度刻みの方位に沿って、水平距離 5 m から 1,000 m まで 5 m ごとに既存の DEM リポジトリで標高を双一次補間する。観測標高から求めた地形の最大勾配がレイの勾配以上なら遮蔽とする。地球曲率、大気差、遠方の山、サンプル間の起伏、標高の時点差は補正しない。
+
+- `terrain_checked=true` は地形判定を有効にしたことを示す。すでに建物で遮蔽されたレイと地平線下のレイは再判定しない。全経路のデータ充足を保証しない。
+- 値 2 は建物または地形による遮蔽。既知の遮蔽は欠損より優先する。遮蔽を確認できず、建物判定が不明、または標高に範囲外・欠損が一つでもあれば値 4（不明）とする。
+- 値 1 は判定対象内で遮蔽が見つからなかったことを示す。可視率が 0 でも不明率が正なら完全遮蔽とは表示しない。天候は未評価。
+
+補間元の4点に異なるデータ源が混在する場合は、4点の最小値と最大値をモデル上の下限と上限に使う。視線が下限以下なら遮蔽、上限を超えればその点では遮蔽なし、中間なら不明とする。通常の標高APIは引き続き `mixed_source` を返す。標高欠損から海面を推定しない。
+
+#### 横浜データでの再現例
+
+2027年1月1日（日本時間）の太陽、正標高で計算。以下はモデルの回帰確認用で、現地観測値ではない。
+
+| 時刻・観測点（緯度、経度、標高） | 条件と結果 |
+|---|---|
+| 15:00、35.456093319、139.637783535、5.726009 m | 地形無効、64×64 で建物のみの可視率 100%、観覧車を含めると約 46.28%。後者で地形を有効にしても可視率は約 46.28%、不明率は 0%。 |
+| 16:28、35.44227231743549、139.6203021132113、16.35596015732341 m | 16×16 で建物のみの遮蔽率は約 48.56%、残りは不明。地形を含めると遮蔽率 100%。 |

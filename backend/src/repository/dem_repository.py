@@ -1,4 +1,5 @@
 import hashlib
+from io import BytesIO
 import json
 
 from pathlib import Path
@@ -40,6 +41,7 @@ class DEMRepository:
         self.metadata_path = Path(metadata_path)
 
         self._loaded = False
+        self._relief = None
 
         self._transformer = Transformer.from_crs(
             "EPSG:4326",
@@ -218,13 +220,33 @@ class DEMRepository:
 
         return lat, lon
 
-    def get_elevations(
-        self,
-        latitudes,
-        longitudes,
-        interpolation=InterpolationMethod.BILINEAR,
-    ):
+    def load_relief(self, digest):
+        """Optional relief bounds, never visible to the elevation API."""
+        path = self.source_path.with_name('yokohama_relief_bounds.npz')
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError('Relief checksum mismatch')
+        with np.load(BytesIO(raw), allow_pickle=False) as data:
+            if data['source'].item() != hashlib.sha256(self.source_path.read_bytes()).hexdigest():
+                raise ValueError('Relief source mismatch')
+            r, c, lo, hi = (data[k] for k in ('row', 'col', 'low', 'high'))
+        if (r.ndim != 1 or not r.size or not r.shape == c.shape == lo.shape == hi.shape
+                or r.dtype != np.int64 or c.dtype != np.int64
+                or lo.dtype != np.float64 or hi.dtype != np.float64
+                or r.min() < 0 or c.min() < 0 or r.max() >= self._height or c.max() >= self._width
+                or not np.isfinite([lo, hi]).all() or (lo > hi).any()
+                or np.any(self._codes[r, c]) or np.unique(r * self._width + c).size != r.size):
+            raise ValueError('Invalid relief bounds')
+        layers = np.full((2, self._height, self._width), np.nan)
+        layers[:, r, c] = lo, hi
+        layers.setflags(write=False)
+        self._relief = layers
 
+    def terrain_bounds(self, latitudes, longitudes):
+        """Orthometric lower/upper envelopes. Missing support stays NaN."""
+        return self._sample(latitudes, longitudes, InterpolationMethod.BILINEAR, bounds=True)
+
+    def _sample(self, latitudes, longitudes, interpolation, *, bounds=False):
         if not self._loaded:
             raise RuntimeError("DEM not loaded")
 
@@ -278,6 +300,8 @@ class DEMRepository:
             dtype=np.uint8,
         )
 
+        if bounds:
+            upper = values.copy()
         indices = np.flatnonzero(inside)
 
         states[indices] = 1
@@ -362,6 +386,25 @@ class DEMRepository:
             mixed = ~no_data & ~same_source
 
             states[indices[mixed]] = 3
+            if bounds and np.any(mixed):
+                corners = np.stack([
+                    self._heights[r0[mixed], c0[mixed]],
+                    self._heights[r0[mixed], c1[mixed]],
+                    self._heights[r1[mixed], c0[mixed]],
+                    self._heights[r1[mixed], c1[mixed]],
+                ])
+                values[indices[mixed]] = corners.min(axis=0)
+                upper[indices[mixed]] = corners.max(axis=0)
+
+            if bounds and self._relief is not None and no_data.any():
+                # Keep measured corners, require support at every missing corner.
+                rr_gap = np.stack((r0, r0, r1, r1), axis=1)[no_data]
+                cc_gap = np.stack((c0, c1, c0, c1), axis=1)[no_data]
+                heights = self._heights[rr_gap, cc_gap]
+                limits = np.where(source[no_data] == 0,
+                                  self._relief[:, rr_gap, cc_gap], heights)
+                values[indices[no_data]] = limits[0].min(axis=1)
+                upper[indices[no_data]] = limits[1].max(axis=1)
 
             valid = ~no_data & same_source
 
@@ -393,6 +436,21 @@ class DEMRepository:
 
             states[accepted] = 2
 
+        if bounds:
+            upper[accepted] = values[accepted]
+            return values, upper
+        return lat, lon, interpolation, states, codes, values
+
+    def get_elevations(
+        self,
+        latitudes,
+        longitudes,
+        interpolation=InterpolationMethod.BILINEAR,
+    ):
+
+        lat, lon, interpolation, states, codes, values = self._sample(
+            latitudes, longitudes, interpolation
+        )
         status_map = {
             0: ElevationStatus.OUTSIDE_COVERAGE,
             1: ElevationStatus.NO_DATA,
