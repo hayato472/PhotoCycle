@@ -313,3 +313,85 @@ backend/.venv/bin/python preprocessing/validation/compare_bikeshare_service.py
 再検索 3.83 ms（各 1 回）。HELLO CYCLING 16,091 件、ドコモ 6,222 件で、
 各社の基本情報と状態の ID はすべて対応した。検索結果は 8 件、全件 fresh。
 保存データと取得日時が異なるため件数は変動する。通信時間は保証値ではない。
+
+## 全バックエンド回帰テスト（B12-10）
+
+検証日: 2026-12-30
+検証対象コミット: 6a4d38e
+
+### 実行環境
+
+- GitHub Codespaces
+- CPU: 2 cores
+- RAM: 7.8 GiB
+- Python: 3.12.11
+- pytest: 9.2.0
+- pip check: 正常
+
+メモリ消費を抑えるため、テストファイル単位で
+独立したプロセスを起動し、逐次実行した。
+
+環境変数:
+
+- MALLOC_ARENA_MAX=2
+- OMP_NUM_THREADS=1
+- OPENBLAS_NUM_THREADS=1
+- MKL_NUM_THREADS=1
+- NUMEXPR_NUM_THREADS=1
+
+### 検証結果
+
+| Metric | Result |
+|---|---:|
+| Test files | 94 |
+| Successful files | 94 |
+| Existing tests passed | 5322 |
+| Bikeshare tests passed | 441 |
+| Total passed | 5763 |
+| Failed | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+| Xfailed | 0 |
+| Xpassed | 0 |
+| Warnings | 25 |
+| Total execution time (s) | 366.60 |
+
+全94ファイルの個別ログと集計結果を
+独立した処理で照合し、一致を確認した。
+
+既存機能に対するテスト上の回帰は検出されなかった。
+
+### 警告
+
+- StarletteDeprecationWarning: 17件
+- SciPy RuntimeWarning: 8件
+
+Starletteの警告はTestClientとhttpxの
+組み合わせに関する非推奨警告である。
+
+SciPyの警告は天頂付近のPowell法による
+構図最適化で発生した。
+
+該当テストはすべて成功している。
+
+依存関係および構図最適化処理の改善は
+別途保守課題として扱う。
+
+### 検証記録
+
+保存先:
+
+data/cache/bikeshare/regression/
+
+- run_regression.py
+- progress.json
+- summary.json
+- テストファイル別ログ
+
+これらの実行記録はGit管理対象外である。
+
+単一プロセスでの全テスト実行、
+本番環境での負荷耐性は未検証である。
+
+B11との実行時間の差は実行条件が異なるため、
+アプリケーションの高速化を示すものではない。
