@@ -8,6 +8,11 @@ from fastapi import (
 from src.dto.shooting_dto import (
     ShootingEvaluateRequest,
     ShootingSearchRequest,
+    ShootingWindowsRequest,
+)
+
+from src.service.shooting_time_service import (
+    ShootingTimeService,
 )
 
 from src.service.shooting_search_service import (
@@ -145,6 +150,37 @@ def search(
 
         return service.search(
             **_shooting_parameters(request, payload)
+        )
+
+    except ValueError as exc:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/windows")
+def find_windows(
+    request: Request,
+    payload: ShootingWindowsRequest,
+    service: ShootingSearchService = Depends(
+        get_shooting_service
+    ),
+):
+    """指定地点における撮影可能時間帯を検索する。"""
+
+    try:
+
+        parameters = _shooting_parameters(
+            request,
+            payload,
+        )
+
+        time_service = ShootingTimeService(service)
+
+        return time_service.find_windows(
+            **parameters
         )
 
     except ValueError as exc:

@@ -199,9 +199,11 @@ class AstronomyService:
         observer: Observer,
         datetimes: Sequence[datetime],
     ) -> list[CelestialPosition]:
-        """複数時刻の天体位置を一括取得する。"""
+        """複数時刻の天体位置をキャッシュ付きで一括取得する。"""
 
         self._ensure_ready()
+
+        datetimes = tuple(datetimes)
 
         if len(datetimes) > self.MAX_POSITION_BATCH_SIZE:
             raise ValueError(
@@ -209,11 +211,82 @@ class AstronomyService:
                 "10000 timestamps."
             )
 
-        return self.position_calculator.calculate_many(
-            body=body,
-            observer=observer,
-            datetimes=datetimes,
+        body = CelestialBody(body)
+
+        self.position_calculator._validate_observer(
+            observer
         )
+
+        instants = [
+            self._normalize_datetime(value)
+            for value in datetimes
+        ]
+
+        if not instants:
+            return self.position_calculator.calculate_many(
+                body=body,
+                observer=observer,
+                datetimes=instants,
+            )
+
+        keys = [
+            ("time_batch", body, observer, instant)
+            for instant in instants
+        ]
+
+        with self._position_cache_lock:
+
+            self._sync_position_cache()
+
+            resolved = {}
+            missing = {}
+
+            for key, instant in zip(keys, instants):
+
+                if key in resolved or key in missing:
+                    continue
+
+                found, position = (
+                    self._position_cache.get(key)
+                )
+
+                if found:
+                    resolved[key] = position
+
+                else:
+                    missing[key] = instant
+
+            if missing:
+
+                calculated = (
+                    self.position_calculator.calculate_many(
+                        body=body,
+                        observer=observer,
+                        datetimes=list(missing.values()),
+                    )
+                )
+
+                if len(calculated) != len(missing):
+                    raise RuntimeError(
+                        "Time batch result count mismatch."
+                    )
+
+                for key, position in zip(
+                    missing,
+                    calculated,
+                ):
+
+                    self._position_cache.put(
+                        key,
+                        position,
+                    )
+
+                    resolved[key] = position
+
+            return [
+                resolved[key]
+                for key in keys
+            ]
 
     def get_observer_positions(
         self,
