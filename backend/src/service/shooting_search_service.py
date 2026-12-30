@@ -63,13 +63,15 @@ from src.service.shooting_framing_service import (
 from dataclasses import replace
 
 from src.model.vertical_datum import HeightReference
-
+from src.utils.bounded_cache import BoundedLRUCache
 
 
 class ShootingSearchService:
 
     MAX_CANDIDATES = 10000
     MAX_RESULTS = 50
+    CELESTIAL_VISIBILITY_CACHE_SIZE = 8192
+    LANDMARK_VISIBILITY_CACHE_SIZE = 8192
 
     def __init__(
         self,
@@ -103,6 +105,13 @@ class ShootingSearchService:
         self.landmark_engine = LandmarkVisibilityEngine(
             city_engine=city_engine,
             landmarks=landmarks,
+        )
+        self._celestial_visibility_cache = BoundedLRUCache(
+            self.CELESTIAL_VISIBILITY_CACHE_SIZE
+        )
+
+        self._landmark_visibility_cache = BoundedLRUCache(
+            self.LANDMARK_VISIBILITY_CACHE_SIZE
         )
 
     @property
@@ -205,6 +214,49 @@ class ShootingSearchService:
             datetime_value=datetime_value,
         )
 
+    def _get_positions_batch(
+        self,
+        candidates,
+        body,
+        datetime_value,
+    ):
+        """複数撮影候補地点の天体位置を一括取得する。"""
+
+        candidates = tuple(candidates)
+
+        if not candidates:
+            return {}
+
+        observers = [
+            Observer(
+                latitude=candidate.latitude,
+                longitude=candidate.longitude,
+                ellipsoid_height_m=(
+                    candidate.ellipsoid_height_m
+                ),
+            )
+            for candidate in candidates
+        ]
+
+        positions = self.astronomy.get_observer_positions(
+            body=body,
+            observers=observers,
+            datetime_value=datetime_value,
+        )
+
+        if len(positions) != len(candidates):
+            raise RuntimeError(
+                "Observer batch result count mismatch."
+            )
+
+        return {
+            candidate.candidate_id: position
+            for candidate, position in zip(
+                candidates,
+                positions,
+            )
+        }
+
     def _get_grid_azimuth(
         self,
         candidate,
@@ -268,6 +320,25 @@ class ShootingSearchService:
         search_only=False,
     ):
 
+        visibility = self._get_building_visibility(
+            candidate=candidate,
+            origin=origin,
+            position=position,
+            grid_azimuth=grid_azimuth,
+            quality=quality,
+        )
+
+        if terrain_repository is None:
+            return visibility
+
+        # 地形判定によって不適格な地点が
+        # 適格になることはない。
+        if (
+            search_only
+            and visibility.clear_fraction < 0.50
+        ):
+            return visibility
+
         disk = CelestialDisk(
             azimuth_deg=grid_azimuth,
             altitude_deg=position.altitude_deg,
@@ -281,46 +352,19 @@ class ShootingSearchService:
             quality,
         )
 
-        mesh_code = self.celestial.coverage.get_mesh_code(
+        statuses = apply_terrain(
+            visibility.ray_statuses,
+            samples.directions,
+            terrain_repository,
             candidate.latitude,
             candidate.longitude,
+            candidate.orthometric_height_m,
         )
 
-        if (
-            mesh_code
-            in self.celestial.coverage.available_meshes
-        ):
-
-            coverage_mask = (
-                self.celestial.ray_coverage.evaluate(
-                    origin,
-                    samples.directions,
-                )
-            )
-
-        else:
-
-            coverage_mask = np.zeros(
-                samples.sample_count,
-                dtype=bool,
-            )
-
-        visibility = self.celestial_engine.evaluate_samples(
-            origin=origin,
-            samples=samples,
-            coverage_mask=coverage_mask,
+        return self.celestial_engine.aggregate_statuses(
+            samples,
+            statuses,
         )
-
-        if terrain_repository is None:
-            return visibility
-        # Terrain can remove clear rays but cannot make a rejected fraction eligible.
-        if search_only and visibility.clear_fraction < 0.50:
-            return visibility
-        statuses = apply_terrain(
-            visibility.ray_statuses, samples.directions, terrain_repository,
-            candidate.latitude, candidate.longitude, candidate.orthometric_height_m,
-        )
-        return self.celestial_engine.aggregate_statuses(samples, statuses)
 
     def _evaluate_pair(
         self,
@@ -352,8 +396,8 @@ class ShootingSearchService:
             and celestial_visibility.unknown_fraction == 0
         ):
 
-            landmark_visibility = (
-                self.landmark_engine.evaluate(
+                landmark_visibility = (
+                self._get_landmark_visibility(
                     origin=origin,
                     landmark=landmark,
                     quality=quality,
@@ -806,9 +850,30 @@ class ShootingSearchService:
             else None
         )
 
+
+        # 構図評価を通過した撮影候補地点を一意化する。
+        unique_candidates = {}
+
+        for _, item, _, _ in shortlist:
+
+            candidate = item.candidate
+
+            unique_candidates.setdefault(
+                candidate.candidate_id,
+                candidate,
+            )
+
+        # 同一時刻の天体位置を一括計算する。
+        batch_positions = self._get_positions_batch(
+            candidates=unique_candidates.values(),
+            body=body,
+            datetime_value=datetime_value,
+        )
+
         celestial_cache = {}
 
         for _, item, landmark, origin in shortlist:
+
 
             candidate = item.candidate
 
@@ -816,11 +881,7 @@ class ShootingSearchService:
 
             if key not in celestial_cache:
 
-                position = self._get_position(
-                    candidate,
-                    body,
-                    datetime_value,
-                )
+                position = batch_positions[key]
 
                 grid_azimuth = self._get_grid_azimuth(
                     candidate,
@@ -972,4 +1033,153 @@ class ShootingSearchService:
                 3,
             ),
             "approximate": True,
+        }
+    def _get_building_visibility(
+        self,
+        candidate,
+        origin,
+        position,
+        grid_azimuth,
+        quality,
+    ):
+        """建物モデルによる天体可視性を取得する。"""
+
+        quality = SamplingQuality(quality)
+
+        key = (
+            candidate.latitude,
+            candidate.longitude,
+            tuple(float(value) for value in origin),
+            float(grid_azimuth),
+            float(position.altitude_deg),
+            float(position.angular_diameter_deg),
+            quality,
+        )
+
+        found, cached, generation = (
+            self._celestial_visibility_cache.get_with_generation(key)
+        )
+
+        if found:
+            return cached
+
+        disk = CelestialDisk(
+            azimuth_deg=grid_azimuth,
+            altitude_deg=position.altitude_deg,
+            angular_diameter_deg=(
+                position.angular_diameter_deg
+            ),
+        )
+
+        samples = sample_disk(
+            disk,
+            quality,
+        )
+
+        mesh_code = self.celestial.coverage.get_mesh_code(
+            candidate.latitude,
+            candidate.longitude,
+        )
+
+        if (
+            mesh_code
+            in self.celestial.coverage.available_meshes
+        ):
+
+            coverage_mask = (
+                self.celestial.ray_coverage.evaluate(
+                    origin,
+                    samples.directions,
+                )
+            )
+
+        else:
+
+            coverage_mask = np.zeros(
+                samples.sample_count,
+                dtype=bool,
+            )
+
+        visibility = self.celestial_engine.evaluate_samples(
+            origin=origin,
+            samples=samples,
+            coverage_mask=coverage_mask,
+        )
+
+        # bytesを基底とする配列に変換し、
+        # キャッシュ内の判定結果の書き換えを防止する。
+        immutable_statuses = np.frombuffer(
+            visibility.ray_statuses.tobytes(),
+            dtype=np.uint8,
+        )
+
+        visibility = replace(
+            visibility,
+            ray_statuses=immutable_statuses,
+        )
+
+        self._celestial_visibility_cache.put_if_generation(
+            key,
+            visibility,
+            generation,
+        )
+
+        return visibility
+    def _get_landmark_visibility(
+        self,
+        origin,
+        landmark,
+        quality,
+    ):
+        """ランドマークの幾何学的可視性を取得する。"""
+
+        quality = SamplingQuality(quality)
+
+        key = (
+            tuple(float(value) for value in origin),
+            landmark.landmark_id,
+            quality,
+        )
+
+        found, cached, generation = (
+            self._landmark_visibility_cache.get_with_generation(key)
+        )
+
+        if found:
+            return cached
+
+        visibility = self.landmark_engine.evaluate(
+            origin=origin,
+            landmark=landmark,
+            quality=quality,
+        )
+
+        self._landmark_visibility_cache.put_if_generation(
+            key,
+            visibility,
+            generation,
+        )
+
+        return visibility
+    def clear_visibility_caches(self):
+        """可視性キャッシュと統計情報を初期化する。"""
+
+        self._celestial_visibility_cache.clear(
+            reset_statistics=True
+        )
+
+        self._landmark_visibility_cache.clear(
+            reset_statistics=True
+        )
+
+    def visibility_cache_info(self):
+        """可視性キャッシュの利用状況を取得する。"""
+
+        return {
+            "celestial": (
+                self._celestial_visibility_cache.info()
+            ),
+            "landmark": (
+                self._landmark_visibility_cache.info()
+            ),
         }

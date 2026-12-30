@@ -18,12 +18,13 @@ def main(path):
         position = lru_cache(maxsize=1024)(service._get_position)
         original = service._get_celestial_visibility
 
+        # Benchmark-only: repository data must remain unchanged during this run.
         @lru_cache(maxsize=1024)
-        def visibility(candidate, xyz, pos, azimuth, quality):
-            return original(candidate, np.array(xyz), pos, azimuth, quality)
+        def visibility(candidate, xyz, pos, azimuth, quality, terrain_repository, search_only):
+            return original(candidate, np.array(xyz), pos, azimuth, quality, terrain_repository=terrain_repository, search_only=search_only)
 
-        def lookup(candidate, origin, pos, azimuth, quality):
-            return visibility(candidate, tuple(origin), pos, azimuth, quality)
+        def lookup(candidate, origin, pos, azimuth, quality, terrain_repository=None, search_only=False):
+            return visibility(candidate, tuple(origin), pos, azimuth, quality, terrain_repository, search_only)
 
         def locate(candidate, body, dt):
             return position(candidate, body, dt.astimezone(timezone.utc))

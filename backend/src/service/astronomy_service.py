@@ -38,7 +38,9 @@ from src.algorithm.astronomy.events import (
 from src.algorithm.astronomy.time_windows import (
     TimeWindowCalculator,
 )
+from threading import RLock
 
+from src.utils.bounded_cache import BoundedLRUCache
 
 class AstronomyService:
     """天体計算機能を統合して提供する。"""
@@ -48,7 +50,8 @@ class AstronomyService:
     MAX_SEARCH_DURATION = timedelta(days=31)
 
     DEFAULT_TIMEZONE = "Asia/Tokyo"
-
+    MAX_OBSERVER_BATCH_SIZE = 10_000
+    POSITION_CACHE_SIZE = 16_384
     def __init__(
         self,
         repository: EphemerisRepository,
@@ -72,7 +75,13 @@ class AstronomyService:
         self.time_window_calculator = (
             TimeWindowCalculator(repository)
         )
+        self._position_cache = BoundedLRUCache(
+            self.POSITION_CACHE_SIZE
+        )
 
+        self._position_cache_lock = RLock()
+
+        self._position_cache_generation = None
     @property
     def is_ready(self) -> bool:
         """天体計算機能が利用可能か確認する。"""
@@ -142,11 +151,47 @@ class AstronomyService:
 
         self._ensure_ready()
 
-        return self.position_calculator.calculate(
-            body=body,
-            observer=observer,
-            datetime_value=datetime_value,
+        body = CelestialBody(body)
+
+        # キャッシュヒット時にも入力検証を行う。
+        self.position_calculator._validate_observer(
+            observer
         )
+
+        instant = self._normalize_datetime(
+            datetime_value
+        )
+
+        key = (
+            "scalar",
+            body,
+            observer,
+            instant,
+        )
+
+        with self._position_cache_lock:
+
+            self._sync_position_cache()
+
+            found, position = self._position_cache.get(
+                key
+            )
+
+            if found:
+                return position
+
+            position = self.position_calculator.calculate(
+                body=body,
+                observer=observer,
+                datetime_value=instant,
+            )
+
+            self._position_cache.put(
+                key,
+                position,
+            )
+
+            return position
 
     def get_positions(
         self,
@@ -169,6 +214,103 @@ class AstronomyService:
             observer=observer,
             datetimes=datetimes,
         )
+
+    def get_observer_positions(
+        self,
+        body: CelestialBody,
+        observers: Sequence[Observer],
+        datetime_value: datetime,
+    ) -> list[CelestialPosition]:
+        """同一時刻の複数観測地点の天体位置を取得する。"""
+
+        self._ensure_ready()
+
+        observers = tuple(observers)
+
+        if len(observers) > self.MAX_OBSERVER_BATCH_SIZE:
+            raise ValueError(
+                "Observer batch must not exceed "
+                "10000 observers."
+            )
+
+        body = CelestialBody(body)
+
+        instant = self._normalize_datetime(
+            datetime_value
+        )
+
+        # キャッシュ参照前に全観測地点を検証する。
+        for observer in observers:
+
+            self.position_calculator._validate_observer(
+                observer
+            )
+
+        if not observers:
+            return self.position_calculator.calculate_observers(
+                body=body,
+                observers=observers,
+                datetime_value=instant,
+            )
+
+        keys = [
+            ("batch", body, observer, instant)
+            for observer in observers
+        ]
+
+        with self._position_cache_lock:
+
+            self._sync_position_cache()
+
+            resolved = {}
+            missing = {}
+
+            for key, observer in zip(keys, observers):
+
+                if key in resolved or key in missing:
+                    continue
+
+                found, position = (
+                    self._position_cache.get(key)
+                )
+
+                if found:
+                    resolved[key] = position
+
+                else:
+                    missing[key] = observer
+
+            if missing:
+
+                calculated = (
+                    self.position_calculator.calculate_observers(
+                        body=body,
+                        observers=list(missing.values()),
+                        datetime_value=instant,
+                    )
+                )
+
+                if len(calculated) != len(missing):
+                    raise RuntimeError(
+                        "Observer batch result count mismatch."
+                    )
+
+                for key, position in zip(
+                    missing,
+                    calculated,
+                ):
+
+                    self._position_cache.put(
+                        key,
+                        position,
+                    )
+
+                    resolved[key] = position
+
+            return [
+                resolved[key]
+                for key in keys
+            ]
 
     def get_events(
         self,
@@ -287,3 +429,41 @@ class AstronomyService:
             buildings_checked=False,
             weather_checked=False,
         )
+    def _sync_position_cache(self):
+        """天体暦の読み込み世代が変わった場合にキャッシュを破棄する。"""
+
+        self._ensure_ready()
+
+        generation = (
+            self.repository.ephemeris,
+            self.repository.timescale,
+        )
+
+        previous = self._position_cache_generation
+
+        if (
+            previous is None
+            or previous[0] is not generation[0]
+            or previous[1] is not generation[1]
+        ):
+            self._position_cache.clear()
+
+            self._position_cache_generation = generation
+
+    def clear_position_cache(self):
+        """天体位置キャッシュを明示的に破棄する。"""
+
+        with self._position_cache_lock:
+
+            self._position_cache.clear(
+                reset_statistics=True
+            )
+
+            self._position_cache_generation = None
+
+    def position_cache_info(self):
+        """天体位置キャッシュの利用状況を取得する。"""
+
+        with self._position_cache_lock:
+
+            return self._position_cache.info()

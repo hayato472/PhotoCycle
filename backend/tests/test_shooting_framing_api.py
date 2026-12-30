@@ -455,3 +455,35 @@ def test_shooting_terrain_optional(client, normal_result):
         assert client.post('/api/shooting/evaluate', json=payload).status_code == 200
     finally:
         app.state.dem_repository = original
+
+
+@pytest.mark.integration
+def test_cache_isolation_across_searches(client):
+    service = client.app.state.shooting_service
+
+    def fetch(**changes):
+        response = client.post('/api/shooting/search', json=BASE_REQUEST | changes)
+        assert response.status_code == 200, response.text
+        return {k: v for k, v in response.json().items() if not k.endswith('elapsed_ms')}
+
+    service.clear_visibility_caches()
+    service.astronomy.clear_position_cache()
+    initial = fetch()
+    assert initial['results']
+    assert fetch() == initial
+    for info in service.visibility_cache_info().values():
+        assert info.hits > 0 and info.current_size <= info.max_size
+    assert service.astronomy.position_cache_info().hits > 0
+    if client.app.state.dem_repository is not None:
+        terrain = fetch(include_terrain=True)
+        assert terrain['results']
+        assert all(r['terrain_checked'] for r in terrain['results'])
+        assert fetch() == initial
+        service.clear_visibility_caches()
+        assert fetch(include_terrain=True) == terrain
+    fast = fetch(quality='fast', radius_m=1500)
+    assert fetch() == initial
+    service.clear_visibility_caches()
+    service.astronomy.clear_position_cache()
+    assert all(i.current_size == 0 for i in service.visibility_cache_info().values())
+    assert fetch(quality='fast', radius_m=1500) == fast

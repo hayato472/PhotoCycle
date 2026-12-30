@@ -12,33 +12,43 @@ from fastapi.testclient import TestClient
 from src.main import app
 
 
-def timed(func, totals, calls):
+def timed(func, totals, calls, label=None):
     @wraps(func)
     def measure(*args, **kwargs):
         start = perf_counter()
         result = func(*args, **kwargs)
-        totals[func.__name__] += 1000 * (perf_counter() - start)
-        calls[func.__name__] += 1
+        totals[label or func.__name__] += 1000 * (perf_counter() - start)
+        calls[label or func.__name__] += 1
         return result
     return measure
 
 
-def main(path):
+def main(path, include_terrain=False):
     totals, calls = Counter(), Counter()
     with TestClient(app) as client, ExitStack() as stack:
         service = client.app.state.shooting_service
         stack.enter_context(patch.object(service, 'weather', None))
-        for name in ('_get_position', '_get_origin', '_get_grid_azimuth',
+        for name in ('_get_position','_get_positions_batch', '_get_origin', '_get_grid_azimuth',
                      '_get_composition', '_get_celestial_visibility', '_evaluate_pair'):
             stack.enter_context(patch.object(service, name, timed(getattr(service, name), totals, calls)))
         import src.service.shooting_search_service as module
+        import src.algorithm.visibility.terrain_occlusion as terrain
         for owner, name in ((module, 'sample_disk'),
+                            (service.candidates, 'search_nearby'),
+                            (module, 'conservative_composition_mask'),
+                            (terrain, 'apply_terrain'),
+                            (module, 'apply_terrain'),
+                            (module, 'calculate_shooting_score'),
+                            (module, 'calculate_location_score'),
+                            (module, 'calculate_weather_score'),
                             (service.celestial.ray_coverage, 'evaluate'),
                             (service.celestial_engine, 'evaluate_samples'),
                             (service.composite_engine, 'intersects_any')):
             stack.enter_context(patch.object(owner, name, timed(getattr(owner, name), totals, calls)))
         query = dict(latitude=35.45, longitude=139.635, radius_m=2000.0,
                      body='sun', datetime_value='2026-12-29T16:00:00+09:00', limit=50)
+        if include_terrain:
+            query['include_terrain'] = True
         response = client.post('/api/shooting/search', json=query)
         response.raise_for_status()
         data = response.json()
@@ -59,4 +69,6 @@ def main(path):
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != '--include-terrain'):
+        raise SystemExit('Usage: benchmark_search_stages.py SNAPSHOT [--include-terrain]')
+    main(Path(sys.argv[1]), include_terrain=len(sys.argv) == 3)
