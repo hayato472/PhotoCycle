@@ -236,6 +236,9 @@ def evaluate_occlusion_mask(
     origin,
     samples: DiskGridSamples,
     coverage_mask=None,
+    *,
+    terrain_repository=None,
+    observer=None,
 ) -> CelestialOcclusionMask:
     """Classify grid rays and reconstruct a disk mask."""
 
@@ -257,6 +260,15 @@ def evaluate_occlusion_mask(
         directions=samples.directions,
         coverage_mask=coverage_mask,
     )
+
+    if terrain_repository is not None:
+        from src.algorithm.visibility.terrain_occlusion import apply_terrain
+
+        if observer is None:
+            raise ValueError("Terrain requires a geographic observer.")
+        statuses = apply_terrain(
+            statuses, samples.directions, terrain_repository, *observer
+        )
 
     return CelestialOcclusionMask(
         samples=samples,

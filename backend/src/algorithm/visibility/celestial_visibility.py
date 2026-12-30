@@ -282,14 +282,14 @@ class CelestialVisibilityEngine:
             coverage_mask=coverage_mask,
         )
 
-        return self._aggregate(
+        return self.aggregate_statuses(
             samples,
             statuses,
         )
 
 
     @staticmethod
-    def _aggregate(
+    def aggregate_statuses(
         samples: DiskSamples,
         statuses: NDArray[np.uint8],
     ) -> CelestialVisibilityResult:

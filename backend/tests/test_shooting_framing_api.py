@@ -418,3 +418,40 @@ def test_image_bounds(framed_result):
                 0 <= bounds["min_y"]
                 <= bounds["max_y"] <= 1
             )
+
+
+@pytest.mark.integration
+def test_terrain_search_and_evaluate(client):
+    if getattr(app.state, 'dem_repository', None) is None:
+        pytest.skip('Yokohama DEM unavailable')
+    data = search(client, include_terrain=True)
+    assert data['results']
+    assert all(row['terrain_checked'] for row in data['results'])
+    row = data['results'][0]
+    payload = {key: BASE_REQUEST[key] for key in ('body', 'datetime_value', 'quality')}
+    payload.update(candidate_id=row['candidate']['candidate_id'],
+                   landmark_id=row['landmark']['landmark_id'], include_terrain=True)
+    r = client.post('/api/shooting/evaluate', json=payload)
+    assert r.status_code == 200, r.text
+    assert r.json()['terrain_checked'] is True
+    assert r.json()['celestial_visibility'] == row['celestial_visibility']
+    assert r.json()['score'] == row['score']
+
+
+@pytest.mark.integration
+def test_shooting_terrain_optional(client, normal_result):
+    row = normal_result['results'][0]
+    assert row['terrain_checked'] is False
+    payload = dict(candidate_id=row['candidate']['candidate_id'],
+                   landmark_id=row['landmark']['landmark_id'], body='sun',
+                   datetime_value=BASE_REQUEST['datetime_value'])
+    original = app.state.dem_repository
+    try:
+        app.state.dem_repository = None
+        for action, params in [('evaluate', payload), ('search', BASE_REQUEST)]:
+            url = '/api/shooting/' + action
+            assert client.post(url, json=dict(params, include_terrain=True)).status_code == 503
+            assert client.post(url, json=dict(params, include_terrain=1)).status_code == 422
+        assert client.post('/api/shooting/evaluate', json=payload).status_code == 200
+    finally:
+        app.state.dem_repository = original

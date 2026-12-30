@@ -660,7 +660,7 @@ preprocessing/validation/benchmark_shooting_framing_api.py
 
 - 建物と天体の詳細な遮蔽形状はAPIで提供していない。
 - 画像内の境界矩形は実際のシルエットではない。
-- 地形による遮蔽は評価していない。
+- 既定では地形遮蔽を評価しない。
 - 大気差や実際の大気状態を完全には反映しない。
 - 撮影地点への立入可否や安全性は保証しない。
 - ランドマーク形状と実物の一致は保証しない。
@@ -677,3 +677,63 @@ preprocessing/validation/benchmark_shooting_framing_api.py
 - shooting_framing_engine.md
 - weather_engine.md
 - backend_runtime.md
+
+## 天体の近距離地形判定（任意）
+
+`POST /api/shooting/search` と `POST /api/shooting/evaluate` では `include_terrain` に真偽値を指定できる。省略時は false。型が違えば 422、true で DEM が未準備なら 503 を返す。各結果の `terrain_checked` を参照する。
+
+建物と合成モデルのレイに、[詳細マスクと同じ地形判定](celestial_visibility_api.md)を適用する。対象は観測点から水平距離 1 km 以内の天体方向。候補の検索半径とは独立であり、ランドマーク自体の地形遮蔽は未評価。検索と個別評価は従来のサンプリングを使うため、詳細マスクとの完全一致は要求しない。
+
+検索では地形を含む天体可視率が 50% 未満、または不明率が正の組を除外し、残った組の総合スコアと順位を計算する。個別評価では不適格でも結果を返す。標高の欠損で検索結果が減る場合があり、候補の除外だけで撮影不能と断定しない。
+
+### 横浜港周辺の標高欠測の調査
+
+リポジトリ直下から実行する。初回のみ --fetch で Overpass API から海岸線を取得する。
+再実行時は --fetch を省略できる。既存キャッシュは上書きしない。
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python -m preprocessing.validation.audit_coastal_gaps --fetch
+backend/.venv/bin/python -m pytest -q preprocessing/validation/test_audit_coastal_gaps.py
+```
+
+© OpenStreetMap contributors（[ODbL](https://www.openstreetmap.org/copyright)）。
+海岸線は data/cache/photocycle_coast_yokohama.json に保存する。実行用ZIPには含めない。
+取得時点は 2026-12-30T02:06:57Z。別の時点では海岸線が変わる可能性がある。
+
+天候を無効にし、北緯35.4549度、東経139.6314度から半径2km、2026年12月29日16時（日本時間）の太陽を検索した。
+地形判定を省略すると14組、適用すると3組が残った。除外された11組のうち10組の不明率は100%、1組は62.890625%だった。
+
+各組について補間に使う欠測画素を重複なく数えた。harbor は横浜港の水域内、boundary はその境界の両側5m以内、other はそれ以外を示す。5mは比較用の仮定である。
+除外された全組で境界付近と水域外にも欠測があった。欠測画素がすべて港内で境界から5mより遠い標本に限り、地形による遮蔽がないと仮定しても、全14組で不明率は変化しなかった（optimistic_unknown）。
+この仮定は検証プロセス内だけで使用する。通常のAPIでは標高を補わず、欠測による不明を維持する。
+
+### PLATEAU地形モデルによる任意の欠測補完
+
+地形遮蔽を評価する場合に限り、国土交通省 Project PLATEAU 横浜市の
+CityGML（14100_yokohama-shi_city_2024_citygml_2_op.zip）の地形三角形を
+加工して利用できる。原典と利用条件は [データライセンス](data_licenses.md) を参照。
+生成物はローカル検証用とし、既存の15ファイルの配布構成には加えない。
+
+リポジトリ直下で Python 3.12 の環境から次を実行する。
+
+```bash
+backend/.venv/bin/python -m preprocessing.dem.build_terrain_bounds
+```
+
+既存の出力は上書きしない。信頼できる原本から生成した際に表示された
+SHA-256を環境変数 TERRAIN_RELIEF_SHA256 に設定して起動する。
+未設定時は無効。data/processed/terrain/yokohama_relief_bounds.npz の
+ハッシュや DEM 出典ラスタが一致しない場合、ログにエラーを出し通常の DEM だけで動作する。
+設定の反映にはバックエンドの再起動が必要となる。
+
+出典コードが0の画素中心を覆う三角形の頂点標高の最小値と最大値を使用する。
+複数の三角形が重なる場合は全体の範囲を取る。補間の4隅に未解決の欠測が1つでも
+あれば不明を維持する。既知の建物・地形による遮蔽を優先する。
+標高取得APIと観測点の高さは変更しない。海面高度や潮位は仮定しない。
+上下限はモデル内の値であり、測量誤差や整備時期の差を含む保証値ではない。
+
+今回の原本と標高ラスタでは欠測511,334画素中1,748画素が対象となり、
+4隅すべてに標高の根拠がある区画が1,400増加した。
+上記の横浜港の検索は補助データ有効時も3組で、14組の個別評価の不明率は変わらなかった。
+除外された11組では、港内と境界から5m以内を除く欠測画素は各組0個になった。
+港内および境界付近には未解決の欠測が残る。

@@ -293,6 +293,12 @@ def check_visibility_mask(
         mode="python"
     )
 
+    if parameters.pop("include_terrain"):
+        dem = getattr(request.app.state, "dem_repository", None)
+        if dem is None or not dem.is_loaded:
+            raise HTTPException(status_code=503, detail="Terrain DEM unavailable.")
+        parameters["terrain_repository"] = dem
+
     building_model = parameters.pop(
         "building_model"
     )

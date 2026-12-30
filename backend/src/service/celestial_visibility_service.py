@@ -338,6 +338,7 @@ class CelestialVisibilityService:
         resolution: int = 64,
         *,
         occlusion_engine: CelestialVisibilityEngine | None = None,
+        terrain_repository=None,
     ) -> CelestialOcclusionResult:
         """Calculate a detailed celestial occlusion mask."""
 
@@ -403,6 +404,8 @@ class CelestialVisibilityService:
         )
 
         result = evaluate_occlusion_mask(
+            terrain_repository=terrain_repository,
+            observer=(latitude, longitude, heights.orthometric_height_m),
             engine=engine,
             origin=origin,
             samples=samples,
@@ -416,6 +419,7 @@ class CelestialVisibilityService:
         )
 
         return CelestialOcclusionResult(
+            terrain_checked=terrain_repository is not None,
             position=position,
             height_conversion=heights,
             occlusion=result,

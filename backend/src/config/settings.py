@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     )
 
     data_dir: Path = ROOT_DIR / "data"
+    terrain_relief_sha256: str = ""
 
     @property
     def resolved_data_dir(self) -> Path:

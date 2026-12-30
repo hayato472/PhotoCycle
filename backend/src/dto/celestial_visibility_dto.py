@@ -347,6 +347,11 @@ class VisibilityMaskRequest(RequestDTO):
         strict=True,
     )
 
+    include_terrain: bool = Field(
+        default=False, strict=True,
+        description="Also sample local DEM terrain out to 1000 m at 5 m intervals.",
+    )
+
     building_model: Literal[
         "plateau",
         "plateau_with_synthetic_landmarks",

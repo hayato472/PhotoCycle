@@ -400,32 +400,84 @@ def test_unavailable_celestial_service():
 
 
 @pytest.mark.integration
-def test_unavailable_composite_service(
-    client,
-    monkeypatch,
-):
+def test_unavailable_composite_service(client):
+    # Starlette State stores dynamic attributes outside __dict__.
+    original = app.state.shooting_service
+    try:
+        app.state.shooting_service = None
+        response = client.post(
+            PATH,
+            json={
+                **PAYLOAD,
+                "building_model": (
+                    "plateau_with_synthetic_landmarks"
+                ),
+            },
+        )
 
-    monkeypatch.setattr(
-        app.state,
-        "shooting_service",
-        None,
-    )
+        assert response.status_code == 503
 
-    response = client.post(
-        PATH,
-        json={
-            **PAYLOAD,
-            "building_model": (
-                "plateau_with_synthetic_landmarks"
-            ),
-        },
-    )
+        normal = client.post(
+            PATH,
+            json=PAYLOAD,
+        )
 
-    assert response.status_code == 503
+        assert normal.status_code == 200
+    finally:
+        app.state.shooting_service = original
 
-    normal = client.post(
-        PATH,
-        json=PAYLOAD,
-    )
 
-    assert normal.status_code == 200
+@pytest.mark.integration
+@pytest.mark.parametrize('value', [1, 'true', None])
+def test_strict_terrain_flag(client, value):
+    response = client.post(PATH, json=dict(PAYLOAD, include_terrain=value))
+    assert response.status_code == 422
+
+
+@pytest.mark.integration
+def test_missing_dem_only_affects_opt_in(client):
+    # Starlette State stores dynamic attributes outside __dict__.
+    original = app.state.dem_repository
+    try:
+        app.state.dem_repository = None
+        assert client.post(PATH, json=dict(PAYLOAD, include_terrain=True)).status_code == 503
+        assert client.post(PATH, json=PAYLOAD).json()['terrain_checked'] is False
+    finally:
+        app.state.dem_repository = original
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('resolution', [16, 32, 64, 128])
+def test_wheel_partial_occlusion(client, resolution):
+    # A model comparison, not a physical visibility measurement.
+    if not getattr(client.app.state, 'shooting_service', None):
+        pytest.skip('Shooting data unavailable')
+    payload = dict(PAYLOAD, latitude=35.456093319, longitude=139.637783535,
+                   height_m=5.726009, datetime_value='2027-01-01T15:00:00+09:00',
+                   resolution=resolution)
+    city = client.post(PATH, json=payload).json()
+    payload['building_model'] = 'plateau_with_synthetic_landmarks'
+    wheel = client.post(PATH, json=payload).json()
+    assert city['visible_fraction'] == 1
+    assert 0.4 < wheel['visible_fraction'] < 0.55
+    if getattr(client.app.state, 'dem_repository', None) is not None:
+        combined = client.post(PATH, json=dict(payload, include_terrain=True)).json()
+        assert combined['terrain_checked'] is True
+        assert combined['unknown_count'] == 0
+        assert combined['blocked_count'] >= wheel['blocked_count']
+        assert combined['visible_count'] <= wheel['visible_count']
+
+
+@pytest.mark.integration
+def test_real_local_terrain_hit(client):
+    if getattr(client.app.state, 'dem_repository', None) is None:
+        pytest.skip('Yokohama DEM unavailable')
+    payload = dict(PAYLOAD, latitude=35.44227231743549, longitude=139.6203021132113,
+                   height_m=16.35596015732341, datetime_value='2027-01-01T16:28:00+09:00',
+                   resolution=16)
+    city = client.post(PATH, json=payload).json()
+    combined = client.post(PATH, json=dict(payload, include_terrain=True)).json()
+    assert combined['terrain_checked'] is True
+    assert combined['blocked_count'] > city['blocked_count']
+    assert combined['blocked_count'] == combined['sample_count']
+    assert combined['full_visibility_confirmed'] is False
