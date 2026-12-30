@@ -21,7 +21,11 @@ from src.algorithm.visibility.disk_sampling import (
     SamplingQuality,
     DEFAULT_QUALITY,
 )
+from typing import Literal
 
+from src.algorithm.visibility.disk_grid_sampling import (
+    SUPPORTED_RESOLUTIONS,
+)
 
 MAX_BATCH_SIZE = 100
 MAX_WINDOW_EVALUATIONS = 300
@@ -310,3 +314,183 @@ class VisibilityStatusResponse(ResponseDTO):
     terrain_checked: bool = False
 
     weather_checked: bool = False
+
+class VisibilityMaskRequest(RequestDTO):
+    """Request for detailed celestial occlusion."""
+
+    latitude: float = Field(
+        ge=-90.0,
+        le=90.0,
+        strict=True,
+    )
+
+    longitude: float = Field(
+        ge=-180.0,
+        le=180.0,
+        strict=True,
+    )
+
+    height_m: float = Field(
+        ge=-500.0,
+        le=10000.0,
+        strict=True,
+    )
+
+    height_reference: HeightReference
+
+    body: CelestialBody
+
+    datetime_value: AwareDatetime
+
+    resolution: int = Field(
+        default=64,
+        strict=True,
+    )
+
+    building_model: Literal[
+        "plateau",
+        "plateau_with_synthetic_landmarks",
+    ] = "plateau"
+
+    @model_validator(mode="after")
+    def validate_resolution(self):
+
+        if self.resolution not in SUPPORTED_RESOLUTIONS:
+
+            raise ValueError(
+                "Resolution must be one of "
+                "16, 32, 64 or 128."
+            )
+
+        return self
+
+class VisibilityMaskResponse(ResponseDTO):
+    """Detailed celestial occlusion response."""
+
+    position: PositionResponse
+
+    height_conversion: HeightConversionResponse
+
+    resolution: int
+    sample_count: int
+    outside_count: int
+
+    mask: list[list[int]]
+
+    visible_count: int
+    blocked_count: int
+    below_horizon_count: int
+    unknown_count: int
+
+    visible_fraction: float
+    blocked_fraction: float
+    below_horizon_fraction: float
+    unknown_fraction: float
+
+    coordinate_system: str
+
+    mask_legend: dict[str, int]
+
+    local_origin: tuple[float, float, float]
+
+    grid_azimuth_deg: float
+
+    mesh_code: str
+    inside_coverage: bool
+
+    building_model: str
+
+    approximate: bool
+    terrain_checked: bool
+    weather_checked: bool
+    full_visibility_confirmed: bool
+
+    elapsed_ms: float
+
+    @classmethod
+    def from_result(cls, result):
+
+        occlusion = result.occlusion
+
+        return cls(
+            position=PositionResponse.model_validate(
+                result.position
+            ),
+
+            height_conversion=(
+                HeightConversionResponse.model_validate(
+                    result.height_conversion
+                )
+            ),
+
+            resolution=occlusion.resolution,
+
+            sample_count=occlusion.sample_count,
+
+            outside_count=occlusion.outside_count,
+
+            mask=occlusion.mask.tolist(),
+
+            visible_count=occlusion.visible_count,
+
+            blocked_count=occlusion.blocked_count,
+
+            below_horizon_count=(
+                occlusion.below_horizon_count
+            ),
+
+            unknown_count=occlusion.unknown_count,
+
+            visible_fraction=(
+                occlusion.visible_fraction
+            ),
+
+            blocked_fraction=(
+                occlusion.blocked_fraction
+            ),
+
+            below_horizon_fraction=(
+                occlusion.below_horizon_fraction
+            ),
+
+            unknown_fraction=(
+                occlusion.unknown_fraction
+            ),
+
+            coordinate_system=(
+                "equal_solid_angle_disk_top_left"
+            ),
+
+            mask_legend={
+                "outside_disk": 0,
+                "visible": 1,
+                "blocked": 2,
+                "below_horizon": 3,
+                "unknown": 4,
+            },
+
+            local_origin=result.local_origin,
+
+            grid_azimuth_deg=result.grid_azimuth_deg,
+
+            mesh_code=result.mesh_code,
+
+            inside_coverage=result.inside_coverage,
+
+            building_model=result.building_model,
+
+            approximate=result.approximate,
+
+            terrain_checked=result.terrain_checked,
+
+            weather_checked=result.weather_checked,
+
+            full_visibility_confirmed=(
+                result.full_visibility_confirmed
+            ),
+
+            elapsed_ms=round(
+                result.elapsed_ms,
+                3,
+            ),
+        )

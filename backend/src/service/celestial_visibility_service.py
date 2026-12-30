@@ -50,6 +50,22 @@ from src.utils.vertical_datum import (
 from src.utils.numeric_validation import (
     validate_real_scalar,
 )
+from time import perf_counter
+from numbers import Integral
+
+from src.model.celestial_occlusion import (
+    CelestialOcclusionResult,
+)
+
+from src.algorithm.visibility.disk_grid_sampling import (
+    SUPPORTED_RESOLUTIONS,
+    sample_disk_grid,
+)
+
+from src.algorithm.visibility.celestial_occlusion_mask import (
+    evaluate_occlusion_mask,
+)
+
 
 
 class CelestialVisibilityService:
@@ -92,16 +108,16 @@ class CelestialVisibilityService:
 
         return self.astronomy.is_ready
 
-    def check(
+    def _prepare_observation(
         self,
-        latitude: float,
-        longitude: float,
-        height_m: float,
-        height_reference: HeightReference | str,
-        body: CelestialBody,
-        datetime_value: datetime,
-        quality: SamplingQuality = DEFAULT_QUALITY,
-    ) -> CelestialObservationResult:
+        latitude,
+        longitude,
+        height_m,
+        height_reference,
+        body,
+        datetime_value,
+    ):
+        """Prepare sampling-independent observation data."""
 
         if not self.is_ready:
             raise RuntimeError(
@@ -138,11 +154,6 @@ class CelestialVisibilityService:
                 "Invalid celestial body."
             )
 
-        if not isinstance(quality, SamplingQuality):
-            raise ValueError(
-                "Invalid sampling quality."
-            )
-
         if not isinstance(datetime_value, datetime):
             raise ValueError(
                 "Invalid datetime."
@@ -156,8 +167,6 @@ class CelestialVisibilityService:
                 "Datetime must include timezone."
             )
 
-        # Convert the observer's absolute height
-        # into both vertical reference systems.
         heights = self.vertical_converter.convert(
             latitude=latitude,
             longitude=longitude,
@@ -206,41 +215,97 @@ class CelestialVisibilityService:
             ),
         )
 
-        samples = sample_disk(
-            disk,
-            quality,
-        )
-
         try:
-
             mesh_code = self.coverage.get_mesh_code(
                 latitude,
                 longitude,
             )
 
         except ValueError:
-
             mesh_code = ""
 
         inside_coverage = (
             mesh_code in self.coverage.available_meshes
         )
 
+        return (
+            position,
+            heights,
+            origin,
+            grid_azimuth,
+            disk,
+            mesh_code,
+            inside_coverage,
+        )
+
+    def _get_coverage_mask(
+        self,
+        origin,
+        samples,
+        inside_coverage,
+    ):
+        """Evaluate model coverage for arbitrary disk samples."""
+
         if inside_coverage:
 
-            coverage_mask = (
-                self.ray_coverage.evaluate(
-                    origin,
-                    samples.directions,
-                )
+            return self.ray_coverage.evaluate(
+                origin,
+                samples.directions,
             )
 
-        else:
+        return np.zeros(
+            samples.sample_count,
+            dtype=bool,
+        )
 
-            coverage_mask = np.zeros(
-                samples.sample_count,
-                dtype=bool,
+    def check(
+        self,
+        latitude: float,
+        longitude: float,
+        height_m: float,
+        height_reference: HeightReference | str,
+        body: CelestialBody,
+        datetime_value: datetime,
+        quality: SamplingQuality = DEFAULT_QUALITY,
+    ) -> CelestialObservationResult:
+
+        if not self.is_ready:
+            raise RuntimeError(
+                "Celestial visibility service unavailable."
             )
+
+        if not isinstance(quality, SamplingQuality):
+            raise ValueError(
+                "Invalid sampling quality."
+            )
+
+        (
+            position,
+            heights,
+            origin,
+            grid_azimuth,
+            disk,
+            mesh_code,
+            inside_coverage,
+        ) = self._prepare_observation(
+            latitude,
+            longitude,
+            height_m,
+            height_reference,
+            body,
+            datetime_value,
+        )
+
+        samples = sample_disk(
+            disk,
+            quality,
+        )
+
+        coverage_mask = self._get_coverage_mask(
+            origin,
+            samples,
+            inside_coverage,
+        )
 
         result = self.engine.evaluate_samples(
             origin=origin,
@@ -250,24 +315,125 @@ class CelestialVisibilityService:
 
         return CelestialObservationResult(
             position=position,
-
             height_conversion=heights,
-
             visibility=result,
-
             local_origin=tuple(
                 float(value)
                 for value in origin
             ),
-
             grid_azimuth_deg=grid_azimuth,
-
             mesh_code=mesh_code,
-
             inside_coverage=inside_coverage,
-
             quality=quality.value,
         )
+
+    def check_mask(
+        self,
+        latitude: float,
+        longitude: float,
+        height_m: float,
+        height_reference: HeightReference | str,
+        body: CelestialBody,
+        datetime_value: datetime,
+        resolution: int = 64,
+        *,
+        occlusion_engine: CelestialVisibilityEngine | None = None,
+    ) -> CelestialOcclusionResult:
+        """Calculate a detailed celestial occlusion mask."""
+
+        started = perf_counter()
+
+        if not self.is_ready:
+            raise RuntimeError(
+                "Celestial visibility service unavailable."
+            )
+
+        if (
+            isinstance(resolution, (bool, np.bool_))
+            or not isinstance(resolution, Integral)
+            or resolution not in SUPPORTED_RESOLUTIONS
+        ):
+            raise ValueError(
+                "Unsupported mask resolution."
+            )
+
+        if (
+            occlusion_engine is not None
+            and not isinstance(
+                occlusion_engine,
+                CelestialVisibilityEngine,
+            )
+        ):
+            raise ValueError(
+                "Invalid occlusion engine."
+            )
+
+        (
+            position,
+            heights,
+            origin,
+            grid_azimuth,
+            disk,
+            mesh_code,
+            inside_coverage,
+        ) = self._prepare_observation(
+            latitude,
+            longitude,
+            height_m,
+            height_reference,
+            body,
+            datetime_value,
+        )
+
+        samples = sample_disk_grid(
+            disk,
+            int(resolution),
+        )
+
+        coverage_mask = self._get_coverage_mask(
+            origin,
+            samples,
+            inside_coverage,
+        )
+
+        engine = (
+            self.engine
+            if occlusion_engine is None
+            else occlusion_engine
+        )
+
+        result = evaluate_occlusion_mask(
+            engine=engine,
+            origin=origin,
+            samples=samples,
+            coverage_mask=coverage_mask,
+        )
+
+        building_model = (
+            "plateau"
+            if engine is self.engine
+            else "custom"
+        )
+
+        return CelestialOcclusionResult(
+            position=position,
+            height_conversion=heights,
+            occlusion=result,
+            local_origin=tuple(
+                float(value)
+                for value in origin
+            ),
+            grid_azimuth_deg=grid_azimuth,
+            mesh_code=mesh_code,
+            inside_coverage=inside_coverage,
+            building_model=building_model,
+            elapsed_ms=(
+                perf_counter() - started
+            ) * 1000.0,
+        )
+
+
+
     def check_batch(
         self,
         observations,

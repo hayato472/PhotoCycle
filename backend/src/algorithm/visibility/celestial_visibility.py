@@ -114,31 +114,87 @@ class CelestialVisibilityEngine:
             )
 
         return mask.copy()
-
-    def evaluate_samples(
+    def classify_directions(
         self,
         origin,
-        samples: DiskSamples,
+        directions,
         coverage_mask=None,
-    ) -> CelestialVisibilityResult:
+    ) -> NDArray[np.uint8]:
+        """Classify rays independently of the sampling method.
 
-        if not isinstance(samples, DiskSamples):
+        Directions must be unit vectors in the same
+        local coordinate frame as the building mesh.
+
+        Classification priority:
+        1. Below geometric horizon.
+        2. Known building intersection.
+        3. Clear within confirmed model coverage.
+        4. Unknown.
+        """
+
+        local_origin = self._validate_origin(origin)
+
+        if np.ma.isMaskedArray(directions):
             raise ValueError(
-                "samples must be a DiskSamples instance."
+                "Directions must not be masked."
             )
 
-        local_origin = self._validate_origin(
-            origin
+        if isinstance(directions, (list, tuple)):
+            for row in directions:
+                if np.ma.isMaskedArray(row):
+                    raise ValueError(
+                        "Direction rows must not be masked."
+                    )
+
+        try:
+            if isinstance(directions, np.ndarray):
+                array = np.asarray(directions)
+            else:
+                array = np.asarray(
+                    directions,
+                    dtype=object,
+                )
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                "Invalid directions."
+            ) from exc
+
+        if (
+            array.ndim != 2
+            or array.shape[1] != 3
+            or array.shape[0] == 0
+        ):
+            raise ValueError(
+                "Directions must have shape (N, 3), "
+                "with at least one ray."
+            )
+
+        validated = validate_real_array(
+            array.reshape(-1),
+            "directions",
+        ).reshape(-1, 3)
+
+        norms = np.linalg.norm(
+            validated,
+            axis=1,
         )
 
-        count = samples.sample_count
+        if not np.allclose(
+            norms,
+            1.0,
+            rtol=0.0,
+            atol=1e-12,
+        ):
+            raise ValueError(
+                "Directions must be unit vectors."
+            )
+
+        count = len(validated)
 
         coverage = self._validate_coverage_mask(
             coverage_mask,
             count,
         )
-
-        directions = samples.directions
 
         statuses = np.full(
             count,
@@ -146,10 +202,7 @@ class CelestialVisibilityEngine:
             dtype=np.uint8,
         )
 
-        # The local Z axis points upward.
-        # A negative Z component is below the
-        # geometric horizontal plane.
-        below_horizon = directions[:, 2] < 0.0
+        below_horizon = validated[:, 2] < 0.0
 
         statuses[below_horizon] = (
             DiskRayStatus.BELOW_HORIZON
@@ -159,12 +212,10 @@ class CelestialVisibilityEngine:
             ~below_horizon
         )
 
-        # Only rays on or above the horizon
-        # require building intersection tests.
         if active_indices.size > 0:
 
             active_directions = np.ascontiguousarray(
-                directions[active_indices]
+                validated[active_indices]
             )
 
             origins = np.repeat(
@@ -173,12 +224,17 @@ class CelestialVisibilityEngine:
                 axis=0,
             )
 
-            hits = np.asarray(
-                self.engine.intersects_any(
-                    origins=origins,
-                    directions=active_directions,
-                )
+            raw_hits = self.engine.intersects_any(
+                origins=origins,
+                directions=active_directions,
             )
+
+            if np.ma.isMaskedArray(raw_hits):
+                raise RuntimeError(
+                    "Invalid masked raycasting result."
+                )
+
+            hits = np.asarray(raw_hits)
 
             if (
                 hits.dtype != np.bool_
@@ -190,8 +246,6 @@ class CelestialVisibilityEngine:
                     "Invalid raycasting result."
                 )
 
-            # A known building hit proves blockage
-            # even when coverage is incomplete.
             blocked_indices = active_indices[hits]
 
             statuses[blocked_indices] = (
@@ -206,10 +260,33 @@ class CelestialVisibilityEngine:
                 DiskRayStatus.CLEAR_IN_MODEL
             )
 
+        statuses.setflags(write=False)
+
+        return statuses
+
+    def evaluate_samples(
+        self,
+        origin,
+        samples: DiskSamples,
+        coverage_mask=None,
+    ) -> CelestialVisibilityResult:
+
+        if not isinstance(samples, DiskSamples):
+            raise ValueError(
+                "samples must be a DiskSamples instance."
+            )
+
+        statuses = self.classify_directions(
+            origin=origin,
+            directions=samples.directions,
+            coverage_mask=coverage_mask,
+        )
+
         return self._aggregate(
             samples,
             statuses,
         )
+
 
     @staticmethod
     def _aggregate(
