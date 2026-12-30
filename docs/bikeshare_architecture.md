@@ -157,12 +157,13 @@ WGS84測地線距離による最終距離判定を行う。
 - 同距離の場合はstation_keyで安定ソート
 - 最終段階でlimitを適用
 
-空間インデックスの座標表現は、
-全国検索での候補漏れを防ぐ方式を採用する。
+空間インデックスにはWGS84のECEF座標を使用する。
+地球中心を原点とする三次元座標で候補を抽出し、
+WGS84測地線距離によって最終判定する。
 
 道路距離と所要時間はB13で扱う。
 
-## 10. API設計
+## 10. API仕様
 
 Base path: /api/bikeshare
 
@@ -170,12 +171,11 @@ Base path: /api/bikeshare
 |---|---|
 | GET | /status |
 | GET | /providers |
-| GET | /stations |
 | GET | /stations/nearby |
 | GET | /stations/{provider}/{station_id} |
 | GET | /candidates/{candidate_id}/nearby |
 
-周辺検索の暫定パラメータ:
+周辺検索のパラメータ:
 
 | Parameter | Default | Constraint |
 |---|---|---|
@@ -378,3 +378,89 @@ CandidateService が取得した撮影候補の緯度・経度から検索する
 4. all は全件を対象とし、rent と return はそれぞれ貸出可、返却可が明示的に
    True の場合に採用する。条件を満たす件数が上限に達した時点で評価を終える。
    空き状況は評価時点の情報であり、到着時の利用は保証しない。
+
+## HTTP API統合（B12-7、B12-8）
+
+実装基準コミット: 396319f
+
+### 実装ファイル
+
+- backend/src/controller/bikeshare_controller.py
+- backend/src/dto/bikeshare_dto.py
+- backend/src/service/bikeshare_service.py
+- backend/src/main.py
+- backend/tests/test_bikeshare_api.py
+- preprocessing/validation/validate_bikeshare_api.py
+
+### API契約
+
+実装済みのGET APIは5本である。
+
+全国ポートを一括取得する /stations API は
+現段階では実装しない。
+
+正式なリクエストおよびレスポンス仕様は
+[bikeshare_api.md](bikeshare_api.md)を参照する。
+
+フロントエンドとの連携方法は
+[frontend_bikeshare_guide.md](frontend_bikeshare_guide.md)
+を参照する。
+
+### サービスのライフサイクル
+
+FastAPIのlifespanでGBFSClient、
+BikeShareRepository、BikeShareServiceを初期化する。
+
+起動時には外部GBFS通信を行わない。
+
+状態確認と事業者一覧の取得でも
+外部GBFS通信は発生しない。
+
+検索または詳細取得時に必要なフィードを取得する。
+
+終了時にGBFSClientをcloseする。
+
+座標による検索は撮影候補サービスに依存しない。
+
+候補IDによる検索には撮影候補サービスが必要である。
+
+### レスポンスと障害処理
+
+検索結果には事業者別のキャッシュ状態、
+個別ポートの鮮度および利用可否を含める。
+
+サービスの初期化状態、キャッシュ状態、
+個別ポートの鮮度はそれぞれ独立して扱う。
+
+一部事業者の障害時も取得可能な結果を返す。
+
+全対象事業者の基本情報が利用不能の場合は
+HTTP 503を返す。
+
+検索結果0件はHTTP 200として扱う。
+
+### 利用可否判定の補足
+
+fresh以外の場合は貸出・返却可否をnullとする。
+
+freshの場合、明確な利用不可条件は
+他の欠損情報より優先する。
+
+稼働停止または利用可能台数0はfalseとする。
+
+必要な情報が揃い、利用可能条件を満たす場合のみ
+trueとする。
+
+その他の場合はnullとする。
+
+### 性能検証
+
+保存済み実データを用いたHTTP API検証では、
+キャッシュ利用時のP95は全検索条件で5ms未満であった。
+
+公開GBFSを使用した別測定では、
+初回検索2551.11ms、再検索3.83msであった。
+
+詳細な測定条件および制約は
+[bikeshare_performance.md](bikeshare_performance.md)
+を参照する。

@@ -2426,3 +2426,138 @@ Viteのプロキシを経由した主要6 APIの通信検証は成功してい�
 - [技術仕様](shooting_time_search.md)
 - [API連携ガイド](frontend_shooting_time_guide.md)
 - [性能検証報告](shooting_time_performance.md)
+
+## シェアサイクル連携（B12）
+
+### 概要
+
+HELLO CYCLINGおよびドコモ・バイクシェアの
+GBFS 2.3公開フィードを利用する。
+
+座標または撮影候補IDから
+周辺のシェアサイクルポートを検索できる。
+
+### 関連ドキュメント
+
+- [API仕様書](bikeshare_api.md)
+- [フロントエンド連携ガイド](frontend_bikeshare_guide.md)
+- [アーキテクチャ](bikeshare_architecture.md)
+- [データ仕様](bikeshare_data_sources.md)
+- [性能検証](bikeshare_performance.md)
+
+### 起動条件
+
+既存のバックエンド依存関係を使用する。
+
+シェアサイクル専用の実行用データファイルは不要である。
+
+検証済みの公開GBFSエンドポイントでは
+APIキーなしでデータを取得できた。
+
+撮影候補IDによる検索には
+既存の撮影候補データが必要である。
+
+座標検索は撮影候補データに依存しない。
+
+### 起動方法
+
+リポジトリ直下から以下を実行する。
+
+    cd backend
+    MALLOC_ARENA_MAX=2 .venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 1
+
+FastAPIのlifespanでシェアサイクルサービスを初期化する。
+
+初期化時にGBFSへの外部通信は行わない。
+
+### 状態確認
+
+    curl -s http://127.0.0.1:8000/api/bikeshare/status
+
+readyはサービス初期化状態を示す。
+
+ready=trueはGBFSの取得成功を意味しない。
+
+初回取得前のフィードキャッシュ状態はemptyである。
+
+### 動作確認
+
+    curl -s http://127.0.0.1:8000/api/bikeshare/providers
+
+    curl -s 'http://127.0.0.1:8000/api/bikeshare/stations/nearby?latitude=35.45&longitude=139.64&radius_m=500&purpose=all'
+
+状態確認と事業者一覧では外部通信は発生しない。
+
+検索ではキャッシュ状態に応じて
+外部GBFS通信が発生する。
+
+### キャッシュ運用
+
+基本情報と稼働状況のキャッシュは独立して管理する。
+
+フィードのTTLをキャッシュ有効期間として使用する。
+
+TTLが0の場合は60秒を使用する。
+
+取得失敗後の再試行待機時間は既定値60秒である。
+
+更新失敗時は正常な取得済みデータを保持する。
+
+個別ポートの情報鮮度はキャッシュの
+有効期間とは別に判定する。
+
+キャッシュおよび空間インデックスは
+プロセス内メモリに保持される。
+
+複数ワーカー間では共有されない。
+
+複数ワーカーの利用はメモリ消費量と
+外部通信回数を増加させる可能性がある。
+
+現段階では1ワーカー構成を推奨する。
+
+### 障害対応
+
+一部事業者のデータ取得に問題がある場合、
+partial=trueの検索結果が返されることがある。
+
+全対象事業者の基本情報が利用不能の場合は
+HTTP 503となる。
+
+古い稼働情報は現在の利用可能性として扱わない。
+
+障害時に短時間で連続再試行しない。
+
+### テスト
+
+リポジトリ直下から以下を実行する。
+
+    cd backend
+    MALLOC_ARENA_MAX=2 .venv/bin/python -m pytest tests/test_bikeshare_api.py -q
+
+保存済み実データを用いた検証は
+リポジトリ直下で以下を実行する。
+
+    MALLOC_ARENA_MAX=2 backend/.venv/bin/python preprocessing/validation/validate_bikeshare_api.py
+
+保存済みの検証データが必要である。
+
+### 性能と制約
+
+保存済み実データによるHTTP API測定では、
+キャッシュ利用時のP95は5ms未満であった。
+
+公開GBFSを使用した別測定では
+初回検索約2.55秒、再検索3.83msであった。
+
+通信環境によって応答時間は変動する。
+
+本番環境における負荷耐性は追加検証が必要である。
+
+貸出・返却可能性は保証しない。
+
+道路距離、経路探索、到着時刻連携は
+後続の開発工程で実装する。
+
+データ提供元の利用条件および公開条件は
+一般公開前に確認する必要がある。
