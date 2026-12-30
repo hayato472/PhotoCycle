@@ -11,6 +11,10 @@ from src.repository.ephemeris_repository import EphemerisRepository
 from src.repository.geoid_repository import GeoidRepository
 from src.repository.dem_repository import DEMRepository
 from src.repository.candidate_repository import CandidateRepository
+from src.client.gbfs_client import GBFSClient
+from src.controller.bikeshare_controller import router as bikeshare_router
+from src.repository.bikeshare_repository import BikeShareRepository
+from src.service.bikeshare_service import BikeShareService
 from src.service.candidate_service import CandidateService
 from src.client.open_meteo_client import OpenMeteoClient
 from src.service.weather_service import WeatherService
@@ -59,6 +63,8 @@ async def lifespan(app: FastAPI):
     app.state.dem_repository = None
     app.state.elevation_service = None
 
+    app.state.bikeshare_service = None
+    gbfs_client = None
     app.state.candidate_service = None
     app.state.weather_service = None
     app.state.shooting_service = None
@@ -341,6 +347,12 @@ async def lifespan(app: FastAPI):
                 "Shooting search dependencies "
                 "are unavailable."
             )
+        gbfs_client = GBFSClient()
+        app.state.bikeshare_service = BikeShareService(
+            repository=BikeShareRepository(client=gbfs_client),
+            candidate_service=app.state.candidate_service,
+        )
+
         logger.info(
             "PhotoCycle backend initialization completed"
         )
@@ -356,6 +368,10 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
+        app.state.bikeshare_service = None
+        if gbfs_client is not None:
+            gbfs_client.close()
+
 
         app.state.shooting_service = None
 
@@ -396,6 +412,7 @@ app.include_router(celestial_visibility_router)
 app.include_router(elevation_router)
 app.include_router(candidate_router)
 app.include_router(weather_router)
+app.include_router(bikeshare_router)
 app.include_router(shooting_router)
 
 

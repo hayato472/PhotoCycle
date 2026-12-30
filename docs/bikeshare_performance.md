@@ -289,3 +289,27 @@ backend/.venv/bin/python preprocessing/validation/benchmark_bikeshare_spatial.py
 backend/.venv/bin/python preprocessing/validation/benchmark_bikeshare_service.py
 backend/.venv/bin/python preprocessing/validation/compare_bikeshare_service.py
 ```
+
+## HTTP API の検証（B12-7、B12-8）
+
+再実行はリポジトリ直下で次のコマンドを使用する。
+
+    MALLOC_ARENA_MAX=2 backend/.venv/bin/python preprocessing/validation/validate_bikeshare_api.py
+
+保存済み 22,315 ポートと実際の撮影候補を使用し、FastAPI TestClient で
+起動から終了まで検証した。外部 GBFS 通信は保存データで代替した。
+測定結果は data/cache/bikeshare/performance/api.json に保存される。
+
+- 初回検索 457.37 ms。起動処理は計測外。
+- 横浜の撮影候補 5b2154e06a7bdcb7119d8514、半径 500 m、上限 20 件。
+  キャッシュ利用時の各 100 回の P95 は all 4.65 ms、rent 4.45 ms、return 3.79 ms。
+  いずれも目標 50 ms 以内。クライアント側の JSON 解析は計測外。
+- 状態と事業者一覧の参照時は外部要求なし。ポート詳細と候補 ID 検索は座標検索と一致。
+- TTL 経過後の 16 並列検索で追加取得は両社合計 4 件。全応答が一致した。
+- 障害時に期限切れとなったポートは all のみで返し、貸出・返却候補から除外した。
+  再試行待機中の追加要求なし。復旧後に partial が解除されることを確認した。
+
+公開 GBFS に接続した別測定では、同じ地点の座標検索で初回 2551.11 ms、
+再検索 3.83 ms（各 1 回）。HELLO CYCLING 16,091 件、ドコモ 6,222 件で、
+各社の基本情報と状態の ID はすべて対応した。検索結果は 8 件、全件 fresh。
+保存データと取得日時が異なるため件数は変動する。通信時間は保証値ではない。
