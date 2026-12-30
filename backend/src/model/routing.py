@@ -28,6 +28,7 @@ class RoadRoute:
     origin_snap_distance_m: float
     destination_snap_distance_m: float
     estimated_duration_seconds: float
+    snap_strategy: str = "nearest"
 
     @property
     def estimated_distance_m(self) -> float:

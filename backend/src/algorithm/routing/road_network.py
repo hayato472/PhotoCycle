@@ -1,5 +1,7 @@
 """Shortest-distance routing on unsimplified, directed OSM networks."""
 import math
+from heapq import heappop, heappush
+from itertools import count
 from numbers import Real
 
 import networkx as nx
@@ -88,7 +90,7 @@ class RoadNetwork:
     def node_count(self):
         return len(self._nodes)
 
-    def _snap(self, point: GeoPoint):
+    def _snap_candidates(self, point: GeoPoint):
         west, south, east, north = self._bbox
         if not (west <= point.longitude <= east and south <= point.latitude <= north):
             raise OutsideRoutingCoverageError("Point outside routing coverage")
@@ -100,23 +102,163 @@ class RoadNetwork:
         indices = np.asarray(nearby, dtype=np.intp)
         distances = geodesic_distances(point.latitude, point.longitude,
                                        self._lat[indices], self._lon[indices])
-        best = min(range(len(indices)), key=lambda i: (distances[i], int(indices[i])))
-        distance = float(distances[best])
-        if distance > self._max_snap:
-            raise RouteNotFoundError("No nearby road node")
-        return self._nodes[int(indices[best])], distance
+        candidates = [
+            (self._nodes[int(index)], float(distance))
+            for index, distance in zip(indices, distances)
+            if distance <= self._max_snap
+        ]
 
-    def route(self, origin: GeoPoint, destination: GeoPoint) -> RoadRoute:
-        source, origin_snap = self._snap(origin)
-        target, destination_snap = self._snap(destination)
+        if not candidates:
+            raise RouteNotFoundError("No nearby road node")
+
+        candidates.sort(key=lambda item: item[1])
+
+        return tuple(candidates)
+
+    def _snap(self, point: GeoPoint):
+        return self._snap_candidates(point)[0]
+
+    def _alternative_route(self, origins, destinations, speed):
+        """Directed multi-source Dijkstra with connector costs."""
+
+        sequence = count()
+        queue = []
+        distances = {}
+        previous = {}
+
+        origin_distances = dict(origins)
+        target_distances = dict(destinations)
+
+        for node, snap_distance in origins:
+
+            cost = snap_distance / WALK_SPEED_MPS
+            distances[node] = cost
+            previous[node] = None
+
+            heappush(
+                queue,
+                (cost, next(sequence), node),
+            )
+
+        best_cost = math.inf
+        best_target = None
+
+        while queue:
+
+            cost, _, node = heappop(queue)
+
+            if cost != distances[node]:
+                continue
+
+            if cost >= best_cost:
+                break
+
+            if node in target_distances:
+
+                total = (
+                    cost
+                    + target_distances[node] / WALK_SPEED_MPS
+                )
+
+                if total < best_cost:
+                    best_cost = total
+                    best_target = node
+
+            for neighbor, edge in self._graph[node].items():
+
+                next_cost = cost + edge["length"] / speed
+
+                if next_cost < distances.get(neighbor, math.inf):
+
+                    distances[neighbor] = next_cost
+                    previous[neighbor] = node
+
+                    heappush(
+                        queue,
+                        (next_cost, next(sequence), neighbor),
+                    )
+
+        if best_target is None:
+            raise RouteNotFoundError("No connected road route")
+
+        path = []
+        node = best_target
+
+        while node is not None:
+            path.append(node)
+            node = previous[node]
+
+        path.reverse()
+
+        length = sum(
+            self._graph[u][v]["length"]
+            for u, v in zip(path, path[1:])
+        )
+
+        return (
+            length,
+            path,
+            origin_distances[path[0]],
+            target_distances[path[-1]],
+        )
+
+    def route(
+        self,
+        origin: GeoPoint,
+        destination: GeoPoint,
+    ) -> RoadRoute:
+
+        origins = self._snap_candidates(origin)
+        destinations = self._snap_candidates(destination)
+
+        source, origin_snap = origins[0]
+        target, destination_snap = destinations[0]
+
+        speed = (
+            WALK_SPEED_MPS
+            if self.mode == TravelMode.WALK
+            else BIKE_SPEED_MPS
+        )
+
+        strategy = "nearest"
+
         try:
-            length, path = nx.bidirectional_dijkstra(self._graph, source, target,
-                                                     weight="length")
-        except nx.NetworkXNoPath as exc:
-            raise RouteNotFoundError("No connected road route") from exc
-        speed = WALK_SPEED_MPS if self.mode == TravelMode.WALK else BIKE_SPEED_MPS
-        # Connectors are estimated as walking, even for bicycle routes.
-        duration = length / speed + (origin_snap + destination_snap) / WALK_SPEED_MPS
-        return RoadRoute(self.mode, origin, destination,
-                         tuple(self._point_by_id[node] for node in path),
-                         float(length), origin_snap, destination_snap, duration)
+
+            length, path = nx.bidirectional_dijkstra(
+                self._graph,
+                source,
+                target,
+                weight="length",
+            )
+
+        except nx.NetworkXNoPath:
+
+            (
+                length,
+                path,
+                origin_snap,
+                destination_snap,
+            ) = self._alternative_route(
+                origins,
+                destinations,
+                speed,
+            )
+
+            strategy = "alternative"
+
+        duration = (
+            length / speed
+            + (origin_snap + destination_snap) / WALK_SPEED_MPS
+        )
+
+        return RoadRoute(
+            self.mode,
+            origin,
+            destination,
+            tuple(self._point_by_id[node] for node in path),
+            float(length),
+            origin_snap,
+            destination_snap,
+            duration,
+            snap_strategy=strategy,
+        )
