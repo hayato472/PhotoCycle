@@ -553,6 +553,52 @@ class ShootingSearchService:
             margin_ratio=margin_ratio,
         )
 
+    def _evaluate_at_position(
+        self,
+        *,
+        candidate,
+        landmark,
+        body,
+        position,
+        origin,
+        quality=SamplingQuality.STANDARD,
+        include_weather=True,
+        terrain_repository=None,
+    ):
+        """計算済みの天体位置を利用して撮影評価を行う。"""
+
+        grid_azimuth = self._get_grid_azimuth(
+            candidate,
+            position,
+        )
+
+        visibility = self._get_celestial_visibility(
+            candidate,
+            origin,
+            position,
+            grid_azimuth,
+            quality,
+            terrain_repository=terrain_repository,
+        )
+
+        return self._evaluate_pair(
+            terrain_checked=terrain_repository is not None,
+            candidate=candidate,
+            landmark=landmark,
+            body=body,
+            position=position,
+            origin=origin,
+            grid_azimuth=grid_azimuth,
+            celestial_visibility=visibility,
+            weather_result=(
+                self._get_weather(position.datetime_utc)
+                if include_weather
+                else None
+            ),
+            distance_m=0.0,
+            quality=quality,
+        )
+
     def evaluate(
         self,
         candidate_id,
@@ -561,6 +607,7 @@ class ShootingSearchService:
         datetime_value,
         quality=SamplingQuality.STANDARD,
         *,
+        include_weather=True,
         include_framing=False,
         aspect_ratio=4.0 / 3.0,
         margin_ratio=0.10,
@@ -577,9 +624,14 @@ class ShootingSearchService:
         if candidate is None:
             raise ValueError("Unknown candidate ID")
 
-        landmark = self.landmarks.get_landmark(
-            landmark_id
-        )
+        try:
+            landmark = self.landmarks.get_landmark(
+                landmark_id
+            )
+        except KeyError as exc:
+            raise ValueError(
+                "Unknown landmark ID"
+            ) from exc
 
         if landmark is None:
             raise ValueError("Unknown landmark ID")
@@ -592,34 +644,15 @@ class ShootingSearchService:
             datetime_value,
         )
 
-        grid_azimuth = self._get_grid_azimuth(
-            candidate,
-            position,
-        )
-
-        visibility = self._get_celestial_visibility(
-            candidate,
-            origin,
-            position,
-            grid_azimuth,
-            quality,
-        terrain_repository=terrain_repository,
-        )
-
-        result = self._evaluate_pair(
-            terrain_checked=terrain_repository is not None,
+        result = self._evaluate_at_position(
             candidate=candidate,
             landmark=landmark,
             body=body,
             position=position,
             origin=origin,
-            grid_azimuth=grid_azimuth,
-            celestial_visibility=visibility,
-            weather_result=self._get_weather(
-                datetime_value
-            ),
-            distance_m=0.0,
             quality=quality,
+            include_weather=include_weather,
+            terrain_repository=terrain_repository,
         )
 
         if include_framing:
@@ -631,6 +664,89 @@ class ShootingSearchService:
             )
 
         return result
+
+    def evaluate_times(
+        self,
+        candidate_id,
+        landmark_id,
+        body,
+        datetimes,
+        quality=SamplingQuality.STANDARD,
+        *,
+        include_weather=False,
+        terrain_repository=None,
+    ):
+        """同一地点・施設に対する複数時刻の撮影評価。"""
+
+        if not self.is_ready:
+            raise RuntimeError(
+                "Shooting service unavailable"
+            )
+
+        datetimes = tuple(datetimes)
+
+        if not 1 <= len(datetimes) <= 300:
+            raise ValueError(
+                "Time evaluation count must be "
+                "between 1 and 300."
+            )
+
+        body = CelestialBody(body)
+        quality = SamplingQuality(quality)
+
+        candidate = self.candidates.get_candidate(
+            candidate_id
+        )
+
+        if candidate is None:
+            raise ValueError("Unknown candidate ID")
+
+        try:
+            landmark = self.landmarks.get_landmark(
+                landmark_id
+            )
+        except KeyError as exc:
+            raise ValueError(
+                "Unknown landmark ID"
+            ) from exc
+
+        if landmark is None:
+            raise ValueError("Unknown landmark ID")
+
+        origin = self._get_origin(candidate)
+
+        observer = Observer(
+            latitude=candidate.latitude,
+            longitude=candidate.longitude,
+            ellipsoid_height_m=(
+                candidate.ellipsoid_height_m
+            ),
+        )
+
+        positions = self.astronomy.get_positions(
+            body=body,
+            observer=observer,
+            datetimes=datetimes,
+        )
+
+        if len(positions) != len(datetimes):
+            raise RuntimeError(
+                "Time evaluation position count mismatch."
+            )
+
+        return [
+            self._evaluate_at_position(
+                candidate=candidate,
+                landmark=landmark,
+                body=body,
+                position=position,
+                origin=origin,
+                quality=quality,
+                include_weather=include_weather,
+                terrain_repository=terrain_repository,
+            )
+            for position in positions
+        ]
 
     def search(
         self,

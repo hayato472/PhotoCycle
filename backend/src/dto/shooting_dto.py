@@ -100,3 +100,61 @@ class ShootingSearchRequest(ShootingRequestBase):
         le=5,
         strict=True,
     )
+
+
+class ShootingWindowsRequest(BaseModel):
+    """指定地点における撮影可能時間帯検索リクエスト。"""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+    )
+
+    candidate_id: str = Field(
+        min_length=1,
+        max_length=128,
+    )
+
+    landmark_id: str = Field(
+        min_length=1,
+        max_length=128,
+    )
+
+    body: CelestialBody
+
+    start_datetime: AwareDatetime
+
+    end_datetime: AwareDatetime
+
+    step_minutes: int = Field(
+        default=1,
+        ge=1,
+        le=60,
+        strict=True,
+    )
+
+    min_score: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=100.0,
+        strict=True,
+    )
+
+    quality: SamplingQuality = (
+        SamplingQuality.STANDARD
+    )
+
+    include_terrain: bool = Field(
+        default=False,
+        strict=True,
+    )
+
+    include_weather: bool = Field(
+        default=False,
+        strict=True,
+    )
+
+    include_samples: bool = Field(
+        default=False,
+        strict=True,
+    )
