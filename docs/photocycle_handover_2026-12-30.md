@@ -26,3 +26,15 @@ python benchmark_celestial_mask.py --iterations 50
 2026-12-30 の最適化後、非 integration は 4631 passed、416 deselected、9 warnings（111.81 秒）。既存の実メッシュ部分遮蔽は回帰・特性確認であり、写真や現地観測による独立した正解検証ではありません。
 
 次は独立した写真・現地データとの照合、合成ランドマークを含むケース検証、実運用に近い負荷と代表的な地形での再計測を行ってください。単一環境の測定値を性能保証として扱わないでください。
+
+## 統合後の状態（2026-12-30 01:20 UTC）
+
+PR #15 は main にマージ済みです（マージコミット `11ed928`、実装コミット `97562ca`）。この Codespace は main に切り替え、origin/main と一致させました。
+
+最適化後のバックエンド全体は `pytest -q` で 5048 passed、9 warnings（219.74 秒）。PR と push の Backend CI も成功しました。
+
+この作業に無関係な `frontend/package-lock.json` の変更と未追跡の `photocycle_handover.zip` は残しています。次の作業前に内容と所有者の意図を確認し、勝手に破棄しないでください。
+
+main 切替後、上記の focused test は 40 passed、1 warning（5.16 秒）でした。
+
+フロントエンド担当向けの連携・受け入れ確認は [frontend_celestial_visibility_guide.md](frontend_celestial_visibility_guide.md) を参照してください。この記録は統合時点の状態です。作業再開時は `git status` とリモートの最新状態も確認してください。
