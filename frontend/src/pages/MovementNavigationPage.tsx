@@ -13,7 +13,7 @@ import {
   portPlace, railSteps, straightDistance, validCoordinates, validPair, walkSteps,
   type BikeJourney, type MobilityMarker, type Place, type RailJourney, type TransportMode,
 } from "../utils/mobilityJourney";
-import { getShootingDateTime } from "../utils/shootingDateTime";
+import { getStopShootingDateTime, formatStopTime } from "../utils/shootingDateTime";
 import "../styles/MovementNavigationPage.css";
 
 const MobilityMap = lazy(() => import("../components/MobilityMap"));
@@ -54,6 +54,7 @@ class MapBoundary extends Component<{ children: ReactNode }> {
   }
 }
 function initialOrigin(plan: Plan, index: number, session: Session): Place {
+  if (plan.origin && plan.routeStartStopId === plan.stops[index]?.id) return { name: plan.origin.name, coordinates: validCoordinates(plan.origin) };
   const previous = plan.stops[index - 1];
   if (previous && session.completedStopIds?.includes(previous.id)) return { name: previous.name, coordinates: validCoordinates(previous) };
   const conditions = session.searchConditions;
@@ -120,7 +121,7 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
   const allowed: TransportMode[] = ["徒歩", ...(conditions.cycle !== false ? ["シェアサイクル" as const] : []),
     ...(conditions.train !== false ? ["鉄道" as const] : [])];
   const initialMode = session.selectedMode && allowed.includes(session.selectedMode) ? session.selectedMode : "徒歩";
-  const storageKey = session.startedAt ? "photocycle:mobility:v1:" + plan.id + ":" + session.startedAt + ":" + stop.id : null;
+  const storageKey = session.startedAt ? "photocycle:mobility:v1:" + plan.id + ":" + session.startedAt + ":" + (plan.revision ?? "initial") + ":" + stop.id : null;
   const [state, setState] = useState<JourneyState>(() => restoreJourney(storageKey, {
     mode: initialMode, origin: initialOrigin(plan, index, session), bike: null,
     rail: { from: emptyStation(), to: emptyStation() }, step: 0,
@@ -164,7 +165,8 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
   const scope = [mode, originCoordinates?.latitude, originCoordinates?.longitude, stop.latitude, stop.longitude,
     radius, revision, rentalProvider ?? "", bikeReturned].join(":");
   const visibleOptions = options.scope === scope ? options.data : [];
-  const shootingTime = getShootingDateTime(conditions, stop.arrivalOffset);
+  const shootingTime = getStopShootingDateTime(conditions, stop);
+  const delayed = !!stop.arrivalDateTimeUtc && now > Date.parse(stop.arrivalDateTimeUtc) + 5 * 60_000;
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 10_000);
@@ -350,8 +352,7 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
       const id = purpose + ":" + port.station.station_key;
       const existing = markers.findIndex(m => m.id === id);
       const value: MobilityMarker = { id, place: portPlace(port), kind: purpose, selected, provider,
-        label: (provider === "hellocycling" ? "H" : "D") + (purpose === "rent" ? "借" : "返"),
-        detail: providerNames[provider] + " · " + (status ?? "不明") + (purpose === "rent" ? "台" : "枠") +
+        detail: providerNames[provider] + " · " + (purpose === "rent" ? "貸出 " : "返却 ") + (status ?? "不明") + (purpose === "rent" ? "台" : "枠") +
           " · " + availabilityText(port, purpose, now) };
       if (existing < 0) markers.push(value); else if (selected) markers[existing] = value;
     }
@@ -371,7 +372,7 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
   return <main className="mobility-page">
     <header className="mob-header">
       <button type="button" className="mob-icon-button" aria-label="プラン詳細へ戻る" disabled={rentalOpen}
-        onClick={() => navigate("/plans/" + plan.id, { state: conditions })}><ArrowLeft size={22}/></button>
+        onClick={() => navigate("/plans/" + plan.id, { state: { ...session, activePlan: plan, searchConditions: conditions, resultSource: plan.source ?? "sample" } })}><ArrowLeft size={22}/></button>
       <div><span>移動ナビ</span><h1>{stop.name}</h1></div>
       <button className="mob-end" type="button" onClick={end}>終了</button>
     </header>
@@ -387,14 +388,16 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
         </div>}
         <div className="mob-map-top">
           <div className="mob-map-chip"><span className={"mob-gps-dot " + (freshGps ? "on" : "")}/>{freshGps ? "GPS取得済み" : gps ? "GPS待機中" : "GPS未取得"}</div>
-          {mode === "シェアサイクル" && <div className="mob-map-chip mob-provider-key"><span>H HELLO</span><span>D ドコモ</span></div>}
+          {mode === "シェアサイクル" && <div className="mob-map-chip mob-provider-key"><span><Bike size={13}/>HELLO</span><span><Bike size={13}/>ドコモ</span></div>
+          }
+          {mode === "シェアサイクル" && <div className="mob-map-chip mob-port-role-key"><span>↗ 貸出</span><span>↙ 返却</span></div>}
         </div>
       </div>
       <div className="mob-panel">
         <div className="mob-scroll">
           <div className="mob-section-head mob-destination">
             <div><p>次の撮影地点 · {index + 1}/{plan.stops.length}</p><h2>{stop.name}</h2></div>
-            {shootingTime && <div className="mob-time"><span>撮影予定</span><strong>{clock.format(new Date(shootingTime))}</strong></div>}
+            {shootingTime && <div className="mob-time"><span>撮影予定</span><strong>{stop.shootingDateTimeUtc ? formatStopTime(shootingTime) : clock.format(new Date(shootingTime))}</strong></div>}
           </div>
           <div className="mob-mode-tabs" role="group" aria-label="移動手段">
             {transports.filter(t => allowed.includes(t.mode)).map(({ mode: item, Icon }) =>
@@ -420,6 +423,7 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
             <button type="button" className="mob-secondary" disabled={rentalOpen} onClick={() => navigate("/replan/" + plan.id, { state: getSession() })}>
               <RefreshCw size={16}/>再計算</button>
           </div>
+          {delayed && <p role="status" className="mob-warning">撮影予定から遅れが生じる可能性があります。{rentalOpen ? "返却完了後に再計算してください。" : "再計算で現在時刻に合う撮影候補を探せます。"}</p>}
           {gpsError && <p role="status" className="mob-warning">{gpsError}</p>}
 
           <section className="mob-flow" ref={flowPanel}>
@@ -482,7 +486,7 @@ function JourneyNavigator({ plan, stop, index, session }: { plan: Plan; stop: St
             {!railReady && <p className="mob-warning">乗車駅と下車駅をそれぞれ入力してください。</p>}
             <p className="mob-note">鉄道の駅・運行時刻・運賃はバックエンド未提供です。駅名は手動設定で、時刻・乗換・実際の経路は外部地図の案内を確認してください。</p>
           </section>}
-          <p className="mob-note">撮影予定時刻は元のプランです。移動手段を変更しても到着予定の再計算は行われません。</p>
+          <p className="mob-note">撮影予定時刻は選択中のプランです。移動手段を変更した場合は必要に応じて再計算してください。</p>
         </div>
         <footer className="mob-footer">
           <button className="mob-primary" type="button" onClick={footerAction}>

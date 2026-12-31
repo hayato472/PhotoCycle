@@ -4,6 +4,9 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Coordinates } from "../service/bikeshareApi";
 import type { JourneyStep, MobilityMarker } from "../utils/mobilityJourney";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "../styles/MobilityMapIcons.css";
+import { groupMobilityMarkers } from "../utils/mobilityMarkerGroups";
+import { markerButton, markerPopup } from "../utils/mobilityMarkerIcon";
 
 maplibregl.setWorkerUrl(workerUrl);
 type Props = {
@@ -71,24 +74,38 @@ export default function MobilityMap({ markers, steps, activeIndex, currentPositi
     const instance = map.current;
     if (!instance || !loaded) return;
     const items = JSON.parse(markerKey) as MobilityMarker[];
-    const nodes: maplibregl.Marker[] = [];
-    for (const item of items) {
-      const coord = item.place.coordinates;
-      if (!coord) continue;
-      const element = document.createElement("button");
-      element.type = "button";
-      element.className = "mob-map-pin " + item.kind + (item.provider ? " " + item.provider : "") + (item.selected ? " selected" : "");
-      element.textContent = item.label ?? (item.kind === "origin" ? "出" : item.kind === "destination" ? "撮" : item.kind === "rail" ? "駅" : item.kind === "rent" ? "借" : "返");
-      element.setAttribute("aria-label", item.place.name + " " + (item.detail ?? ""));
-      const popup = document.createElement("div");
-      const name = document.createElement("strong"); name.textContent = item.place.name;
-      const detail = document.createElement("p"); detail.textContent = item.detail ?? "";
-      popup.append(name, detail);
-      nodes.push(new maplibregl.Marker({ element, anchor: "center", offset: item.provider ? [item.provider === "hellocycling" ? -15 : 15, item.kind === "rent" ? -8 : 8] : [0, 0] })
-        .setLngLat([coord.longitude, coord.latitude])
-        .setPopup(new maplibregl.Popup({ offset: 18 }).setDOMContent(popup)).addTo(instance));
+    let nodes: maplibregl.Marker[] = [];
+    let layoutKey = "";
+    function render() {
+      const groups = groupMobilityMarkers(items, point => instance!.project([point.longitude, point.latitude]));
+      const nextKey = JSON.stringify(groups.map(g => [g.primary.id, g.isCluster, g.nearby.map(m => m.id)]));
+      if (nextKey === layoutKey) return;
+      layoutKey = nextKey;
+      nodes.forEach(node => node.remove());
+      nodes = [];
+      for (const group of groups) {
+        const item = group.primary;
+        const coord = item.place.coordinates;
+        if (!coord) continue;
+        const element = markerButton(group);
+        const popup = new maplibregl.Popup({ offset: 22, maxWidth: "270px" })
+          .setDOMContent(markerPopup(group));
+        nodes.push(new maplibregl.Marker({ element, anchor: "center" })
+          .setLngLat([coord.longitude, coord.latitude])
+          .setPopup(popup).addTo(instance!));
+      }
     }
-    return () => nodes.forEach(marker => marker.remove());
+    render();
+    // Only regroup after the zoom/rotation/resize settles; GPS ticks never recenter.
+    instance.on("zoomend", render);
+    instance.on("rotateend", render);
+    instance.on("resize", render);
+    return () => {
+      instance.off("zoomend", render);
+      instance.off("rotateend", render);
+      instance.off("resize", render);
+      nodes.forEach(marker => marker.remove());
+    };
   }, [loaded, markerKey]);
 
   useEffect(() => {

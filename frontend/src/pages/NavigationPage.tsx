@@ -16,7 +16,7 @@ import { mockPlans } from "../mocks/mockPlans";
 import type { Plan } from "../mocks/mockPlans";
 
 import {
-  getShootingDateTime,
+  getStopShootingDateTime,
 } from "../utils/shootingDateTime";
 
 import "../styles/NavigationPage.css";
@@ -227,10 +227,11 @@ export default function NavigationPage() {
     return {
       planId: plan!.id,
       activePlan: plan,
+      plans: session.plans,
       currentIndex,
       completedStopIds,
       shootingRecords,
-      position,
+      position: positionIsFresh ? position : null,
       gpsEnabled,
       phase: "shooting",
       startedAt,
@@ -530,12 +531,12 @@ export default function NavigationPage() {
               <ShootingPreview3D
                 stop={currentStop}
                 targetBody={
-                  searchConditions?.targetBody ?? "auto"
+                  currentStop.shootingBody ?? searchConditions?.targetBody ?? "auto"
                 }
                 shootingDateTime={
-                  getShootingDateTime(
+                  getStopShootingDateTime(
                     searchConditions,
-                    currentStop.arrivalOffset
+                    currentStop
                   )
                 }
               />

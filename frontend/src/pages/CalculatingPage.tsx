@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { generateScoredPlans } from "../utils/scoredItinerary";
 
 import {
   useLocation,
@@ -44,6 +46,25 @@ export default function CalculatingPage() {
   // 新規検索と再計算を判別
 
   const isReplan = request?.mode === "replan";
+
+  const [progress, setProgress] = useState("撮影検索を準備中");
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (isReplan) return;
+    const controller = new AbortController();
+    // Delay to avoid duplicate expensive requests during React StrictMode's setup/cleanup.
+    const task = window.setTimeout(() => {
+      void generateScoredPlans(request ?? {}, controller.signal, setProgress).then(plans => {
+        if (!controller.signal.aborted) navigate("/plans", {
+          state: { searchConditions: request, plans, resultSource: "scored" }, replace: true,
+        });
+      }).catch(err => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "撮影検索に失敗しました。");
+      });
+    }, 0);
+    return () => { window.clearTimeout(task); controller.abort(); };
+  }, [request, isReplan, retry, navigate]);
 
   const stages = isReplan
     ? replanStages
@@ -108,7 +129,7 @@ export default function CalculatingPage() {
     }
 
     void navigate("/plans", {
-      state: request,
+      state: { searchConditions: request, resultSource: "sample" },
       replace: true,
     });
   }
@@ -126,7 +147,7 @@ export default function CalculatingPage() {
 
         {/* 天体アニメーション */}
 
-        {isReplan && <div
+        {(isReplan || !error) && <div
           className="orbit-animation"
           aria-hidden="true"
         >
@@ -145,19 +166,19 @@ export default function CalculatingPage() {
           <h1>
             {isReplan
               ? "撮影プランを再計算中"
-              : "撮影プランを確認"}
+              : error ? "撮影検索を利用できません" : "撮影プランを計算中"}
           </h1>
 
           <p>
             {isReplan
               ? "残りの撮影プランを見直しています"
-              : "横浜の撮影プランを試せます"}
+              : "天体・建物・天気のスコアを使って巡る順番を計算します"}
           </p>
         </section>
 
         {/* 計算項目 */}
 
-        <div className="calculating-stages">
+        {isReplan ? <div className="calculating-stages">
           {stages.map((stage) => (
             <div
               className="calculating-stage"
@@ -176,7 +197,10 @@ export default function CalculatingPage() {
               </div>
             </div>
           ))}
-        </div>
+        </div> : <section className="calculating-stages" aria-live="polite">
+          <p className="calculating-stage">{error || progress}</p>
+          <p className="calculating-note">出発地点から半径2km・2時間以内の候補を探索します。</p>
+        </section>}
 
         {/* 再計算時の引き継ぎ情報 */}
 
@@ -202,12 +226,15 @@ export default function CalculatingPage() {
         <p className="calculating-note">
           {isReplan
             ? "再計算はサンプルで確認できます。"
-            : "入力した日時は3Dの景色に反映されます。撮影場所とルートはサンプルです。"}
+            : "移動時間は徒歩の概算です。データ取得に時間がかかる場合があります。"}
         </p>
 
         {/* サンプルの表示 */}
 
-        {(!isReplan || hasValidReplanSession) && (
+        {!isReplan && error && <button className="calculating-demo-button" type="button" onClick={() => {
+          setError(""); setRetry(v => v+1);
+        }}>もう一度検索</button>}
+        {((!isReplan && !!error) || (isReplan && hasValidReplanSession)) && (
             <button
               type="button"
               className="calculating-demo-button"

@@ -214,6 +214,8 @@ export default function ShootingPreview3D({
     const controller = new AbortController();
     const { signal } = controller;
     const pose = createShootingCameraPose(stop);
+    const scoredPose = planned && !aerial && lift === 0
+      && Number.isFinite(stop.cameraAzimuthDeg) && Number.isFinite(stop.cameraAltitudeDeg) && Number.isFinite(stop.cameraHeightM);
     pose.heightMeters += lift;
     let original = { ...pose };
     let touched = false;
@@ -261,7 +263,11 @@ export default function ShootingPreview3D({
 
     viewer.clock.currentTime = C.JulianDate.fromIso8601(iso);
     // サンプルは街並みを中心に。撮影予定には取得した天体の方向を使う。
-    lookAtLandmarkTower(viewer, pose);
+    if (scoredPose) {
+      pose.headingDegrees = stop.cameraAzimuthDeg!;
+      pose.pitchDegrees = stop.cameraAltitudeDeg!;
+      pose.heightMeters = stop.cameraHeightM!;
+    } else lookAtLandmarkTower(viewer, pose);
     pose.focalLength = Math.min(pose.focalLength, 46);
     if (aerial) pose.pitchDegrees = Math.min(6, pose.pitchDegrees);
     applyShootingCamera(viewer, pose);
@@ -331,7 +337,7 @@ export default function ShootingPreview3D({
       });
     }
     async function updateObserver() {
-      const height = await getObserverHeight(
+      const height = scoredPose ? stop.cameraHeightM! : await getObserverHeight(
         pose.latitude, pose.longitude, SHOOTING_CAMERA.eyeHeightMeters, signal,
       );
       if (signal.aborted) return;
@@ -360,7 +366,7 @@ export default function ShootingPreview3D({
         skyNote = target ? "" : "対象は地平線の下です";
         illuminate(positions.sun);
         renderCelestialBodies(viewer, [positions.sun, positions.moon]);
-        if (planned && target && !touched) {
+        if (planned && target && !touched && !scoredPose) {
           applyCelestialCamera(viewer, pose, target);
           original = { ...pose };
         }

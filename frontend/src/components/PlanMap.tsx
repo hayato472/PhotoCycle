@@ -145,6 +145,22 @@ export default function PlanMap({
         });
       });
 
+      const first = plan.stops.find(s => s.id === plan.routeStartStopId);
+      if (plan.origin && first) {
+        const origin: [number, number] = [plan.origin.longitude, plan.origin.latitude];
+        bounds.extend(origin);
+        map.addSource("scored-origin-leg", { type: "geojson", data: {
+          type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [origin, [first.longitude, first.latitude]] },
+        } });
+        map.addLayer({ id: "scored-origin-leg", type: "line", source: "scored-origin-leg",
+          paint: { "line-color": transportColors["徒歩"], "line-width": 4, "line-dasharray": [2, 2] } });
+        const label = document.createElement("button");
+        label.type = "button"; label.className = "plan-map-marker";
+        label.textContent = "S"; label.setAttribute("aria-label", plan.origin.name);
+        markers.push(new maplibregl.Marker({ element: label }).setLngLat(origin)
+          .setPopup(new maplibregl.Popup({ offset: 20 }).setText(plan.origin.name)).addTo(map));
+      }
+
       // 撮影地点の番号付きピン
 
       plan.stops.forEach((stop, index) => {
@@ -200,7 +216,7 @@ export default function PlanMap({
 
       // 地図の表示範囲を調整
 
-      if (plan.stops.length > 1) {
+      if (plan.stops.length > 1 || (plan.origin && first)) {
         map.fitBounds(bounds, {
           padding: 50,
           maxZoom: 16,
@@ -391,7 +407,7 @@ export default function PlanMap({
   }
 
   const usedModes = [
-    ...new Set(plan.legs.map((leg) => leg.mode)),
+    ...new Set([...plan.legs.map((leg) => leg.mode), ...(plan.origin ? ["徒歩" as const] : [])]),
   ];
 
   return (
@@ -460,7 +476,7 @@ export default function PlanMap({
       </div>
 
       <p className="plan-map-route-note">
-        ※ 開発用の仮ルートです。
+        {plan.source === "scored" ? "※ 地点間の概略ルートです。" : "※ 開発用の仮ルートです。"}
         実際の道路・鉄道路線とは異なります。
       </p>
     </div>

@@ -4,8 +4,8 @@ import {
   ArrowLeft, Bike, Box, Camera, Check, ChevronRight, Clock, Footprints,
   Map as MapIcon, Moon, Navigation, Sun, Sunset, TrainFront,
 } from "lucide-react";
-import { mockPlans } from "../mocks/mockPlans";
-import { getShootingDateTime } from "../utils/shootingDateTime";
+import { mockPlans, type Plan, type Stop } from "../mocks/mockPlans";
+import { getShootingDateTime, getStopShootingDateTime, formatStopTime } from "../utils/shootingDateTime";
 import "../styles/PlanDetailPage.css";
 
 const PlanMap = lazy(() => import("../components/PlanMap"));
@@ -43,7 +43,9 @@ function Trip() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const conditions = state?.searchConditions ?? state;
-  const plan = mockPlans.find(item => item.id === planId);
+  const plan: Plan | undefined = state?.activePlan?.id === planId ? state.activePlan
+    : (state?.plans as Plan[] | undefined)?.find(item => item.id === planId)
+    ?? (state?.resultSource === "scored" ? undefined : mockPlans.find(item => item.id === planId));
   const [index, setIndex] = useState(0);
   const [route, setRoute] = useState(false);
   const [mode, setMode] = useState<typeof modes[number]["id"]>(
@@ -57,12 +59,12 @@ function Trip() {
       <button onClick={() => navigate("/plans")}>プラン一覧に戻る</button></main>;
   }
 
-  const stop = plan.stops[index];
-  const datetime = getShootingDateTime(conditions, stop.arrivalOffset);
+  const stop = plan.stops[Math.min(index, plan.stops.length - 1)];
+  const datetime = getStopShootingDateTime(conditions, stop);
   const date = datetime ? new Date(Date.parse(datetime) + 9 * 3600_000).toISOString().slice(0, 10) : today;
-  const showTime = (offset: number) => {
-    const iso = getShootingDateTime(conditions, offset);
-    return iso ? clock.format(new Date(iso)) : `出発${offset}分後`;
+  const showTime = (item: Stop) => {
+    const iso = getStopShootingDateTime(conditions, item);
+    return iso ? (item.shootingDateTimeUtc ? formatStopTime(iso) : clock.format(new Date(iso))) : `出発${item.arrivalOffset}分後`;
   };
 
   function selectSpot(i: number) {
@@ -78,7 +80,7 @@ function Trip() {
     <main className="trip">
       <header className="trip-header">
         <button aria-label="プラン一覧に戻る"
-          onClick={() => navigate("/plans", { state: { ...conditions, selectedPlanId: plan.id } })}>
+          onClick={() => navigate("/plans", { state: { searchConditions: conditions, plans: state?.plans ?? [plan], resultSource: plan.source ?? "sample", selectedPlanId: plan.id } })}>
           <ArrowLeft size={21} />
         </button>
         <h1>撮影プラン詳細</h1><span className="step-index">3 / 3</span>
@@ -86,9 +88,10 @@ function Trip() {
       <div className="trip-body">
         <section className="trip-summary">
           <h2>{plan.title}</h2>
-          <span><Clock size={17}/>{plan.duration}分</span>
+          <span><Clock size={17}/>{state?.completedStopIds?.length ? "残り約" : ""}{plan.duration}分</span>
           <span><Camera size={17}/>{plan.stops.length}地点</span>
           <span>{plan.transport}</span>
+          {plan.scoreAverage !== undefined && <span>平均 {plan.scoreAverage.toFixed(1)}点</span>}
         </section>
         <div className="trip-grid">
           <section className="trip-stage" ref={panel} tabIndex={-1} aria-label="撮影地点の地図">
@@ -98,7 +101,7 @@ function Trip() {
             </div>
             <div className="trip-title" aria-live="polite">
               <h2>{route ? "撮影ルート" : stop.name}</h2>
-              <span>{route ? plan.stops.length + "地点" : showTime(stop.arrivalOffset) + " 撮影"}</span>
+              <span>{route ? plan.stops.length + "地点" : showTime(stop) + " 撮影"}</span>
             </div>
             {!route && <div className="trip-times" role="group" aria-label="景色の時間帯">
               {modes.map(({ id, label, Icon }) =>
@@ -113,7 +116,7 @@ function Trip() {
                 {route
                   ? <PlanMap plan={plan} />
                   : <ShootingPreview3D stop={stop} shootingDateTime={datetime}
-                      targetBody={conditions?.targetBody ?? "auto"} previewMode={mode} previewDate={date}/>}
+                      targetBody={stop.shootingBody ?? conditions?.targetBody ?? "auto"} previewMode={mode} previewDate={date}/>}
               </Suspense>
             </MapBoundary>
             {!route && <>
@@ -123,6 +126,8 @@ function Trip() {
               <div className="trip-tip">
                 <strong><Camera size={18}/>撮影のポイント</strong>
                 <p>{stop.reason}。撮影時間は{stop.shootingMinutes}分です。</p>
+                {stop.score !== undefined && <p>撮影スコア {stop.score.toFixed(1)} / 100 · {stop.weatherAvailable ? "気象評価あり" : "気象未取得（満点85点）"}。{stop.accessVerified !== true && "立入り可否未確認。"}</p>}
+                {stop.arrivalDateTimeUtc && <p>到着 {formatStopTime(stop.arrivalDateTimeUtc)} · 準備{stop.prepMinutes}分 · 待ち{stop.waitMinutes}分</p>}
                 <details><summary>撮影地点の座標</summary>
                   緯度 {stop.latitude.toFixed(5)}　経度 {stop.longitude.toFixed(5)}
                 </details>
@@ -132,6 +137,7 @@ function Trip() {
           <section className="trip-itinerary">
             <h2>撮影スケジュール</h2>
             <p className="trip-hint">地点を選ぶと、その場所の景色が見られます。</p>
+            {plan.origin && <p className="trip-hint">出発：{plan.origin.name} · {plan.planningStartUtc && formatStopTime(plan.planningStartUtc)}</p>}
             <ol>
               {plan.stops.map((item, i) => {
                 const leg = plan.legs.find(l => l.fromStopId === item.id && l.toStopId === plan.stops[i + 1]?.id);
@@ -139,11 +145,12 @@ function Trip() {
                 const selected = index === i && !route;
                 return (
                   <li key={item.id}>
-                    <button aria-pressed={selected} aria-label={item.name + "の3Dを見る " + showTime(item.arrivalOffset)}
+                    <button aria-pressed={selected} aria-label={item.name + "の3Dを見る " + showTime(item)}
                       onClick={() => selectSpot(i)}>
                       <span>{i + 1}</span>
                       <span><strong>{item.name}</strong>
-                        <small>{showTime(item.arrivalOffset)} ・ 撮影{item.shootingMinutes}分 ・ {item.composition}</small></span>
+                        <small>{showTime(item)} ・ 撮影{item.shootingMinutes}分 ・ {item.composition}{item.score !== undefined && " · " + item.score.toFixed(1) + "点"}</small>
+                        {item.arrivalDateTimeUtc && <small>到着 {formatStopTime(item.arrivalDateTimeUtc)} · 準備{item.prepMinutes}分</small>}</span>
                       {selected ? <Check size={20}/> : <ChevronRight size={20}/>}
                     </button>
                     {leg && Icon && <div className="trip-leg"><Icon size={18}/>{leg.mode}で{leg.duration}分</div>}
@@ -151,16 +158,16 @@ function Trip() {
                 );
               })}
             </ol>
-            <p className="trip-hint">横浜のサンプルプランです。景色・雲・夜間の照明はシミュレーションです。</p>
+            <p className="trip-hint">{plan.source === "scored" ? "バックエンドの時刻別スコアによる候補。移動時間は概算・地形遮蔽は未評価です。撮影の成功を保証しません。" : "横浜のサンプルプランです。景色・雲・夜間の照明はシミュレーションです。"}</p>
           </section>
         </div>
       </div>
       <footer className="trip-footer">
         <button className="trip-start" onClick={() => navigate(`/movement/${plan.id}`, {
           state: {
-            planId: plan.id, activePlan: plan, searchConditions: conditions,
-            completedStopIds: [], shootingRecords: [], currentIndex: 0, phase: "moving",
-            startedAt: new Date().toISOString(),
+            planId: plan.id, activePlan: plan, plans: state?.plans, searchConditions: conditions,
+            completedStopIds: state?.completedStopIds ?? [], shootingRecords: state?.shootingRecords ?? [], currentIndex: state?.currentIndex ?? 0, phase: "moving",
+            startedAt: state?.startedAt ?? new Date().toISOString(),
           },
         })}>
           <Navigation size={20}/>最初の地点へ向かう

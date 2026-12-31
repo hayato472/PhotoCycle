@@ -1,6 +1,6 @@
 
 
-export type Composition = "真上" | "間" | "背後" | "横";
+export type Composition = "真上" | "間" | "背後" | "横" | "重なり" | "下方";
 
 export type Stop = {
   id: string;
@@ -11,6 +11,19 @@ export type Stop = {
   arrivalOffset: number;
   shootingMinutes: number;
   reason: string;
+  candidateId?: string;
+  landmarkId?: string;
+  shootingBody?: "sun" | "moon";
+  score?: number;
+  weatherAvailable?: boolean;
+  shootingDateTimeUtc?: string;
+  arrivalDateTimeUtc?: string;
+  prepMinutes?: number;
+  waitMinutes?: number;
+  cameraAzimuthDeg?: number;
+  cameraAltitudeDeg?: number;
+  cameraHeightM?: number;
+  accessVerified?: boolean;
 };
 
 export type Leg = {
@@ -28,6 +41,14 @@ export type Plan = {
   transport: string;
   stops: Stop[];
   legs: Leg[];
+  source?: "scored";
+  origin?: { latitude: number; longitude: number; name: string };
+  routeStartStopId?: string;
+  planningStartUtc?: string;
+  revision?: string;
+  totalWalkMinutes?: number;
+  scoreAverage?: number;
+  searchTruncated?: boolean;
 };
 
 const redBrick = {

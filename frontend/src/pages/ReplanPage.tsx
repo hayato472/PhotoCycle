@@ -1,4 +1,5 @@
 
+import ScoredReplanPage from "./ScoredReplanPage";
 import { useState } from "react";
 import {
   useNavigate,
@@ -35,6 +36,11 @@ const strategies: {
 ];
 
 export default function ReplanPage() {
+  const { state } = useLocation();
+  return state?.activePlan?.source === "scored" ? <ScoredReplanPage /> : <SampleReplanPage />;
+}
+
+function SampleReplanPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { planId } = useParams();
