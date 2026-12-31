@@ -7,7 +7,7 @@ export const ENABLE_NIGHT_BUILDING_MATERIAL = true;
 const ENABLE_SIMULATED_WINDOWS = true;
 
 // 建物の壁面の明るさ
-const FACADE_BRIGHTNESS = 0.18;
+const FACADE_BRIGHTNESS = 0.105;
 
 // 窓の点灯割合
 const WINDOW_LIGHT_RATIO = 0.42;
@@ -16,22 +16,8 @@ const WINDOW_LIGHT_RATIO = 0.42;
 const WINDOW_SPACING_X = 3.8;
 const WINDOW_SPACING_Y = 3.3;
 
-export function createNightBuildingShader(
-  solarAltitude: number,
-): Cesium.CustomShader | undefined {
-  if (
-    !ENABLE_NIGHT_BUILDING_MATERIAL ||
-    !Number.isFinite(solarAltitude) ||
-    solarAltitude >= -6
-  ) {
-    return undefined;
-  }
-
-  const strength = Cesium.Math.clamp(
-    (-solarAltitude - 6) / 9,
-    0,
-    1,
-  );
+export function createNightBuildingShader(): Cesium.CustomShader | undefined {
+  if (!ENABLE_NIGHT_BUILDING_MATERIAL) return undefined;
 
   // 横浜周辺のローカル座標系
 
@@ -114,7 +100,7 @@ export function createNightBuildingShader(
 
       u_nightStrength: {
         type: Cesium.UniformType.FLOAT,
-        value: strength,
+        value: 0,
       },
 
       u_facadeBrightness: {
@@ -140,6 +126,13 @@ export function createNightBuildingShader(
       },
     },
 
+    // 大きな地球固定座標の差分を頂点で計算してから補間し、窓の縁のちらつきを抑える。
+    varyings: { v_cityPosition: Cesium.VaryingType.VEC3 },
+    vertexShaderText: `
+      void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
+        v_cityPosition = (czm_model * vec4(vsInput.attributes.positionMC, 1.0)).xyz - u_origin;
+      }
+    `,
     fragmentShaderText: `
 
       // カメラを動かしても変化しない点灯パターン
@@ -171,13 +164,11 @@ export function createNightBuildingShader(
 
         vec3 facadeColor =
           originalColor * u_facadeBrightness
-          + vec3(0.012, 0.015, 0.020);
+          + vec3(0.01, 0.021, 0.05);
 
         // ワールド座標
 
-        vec3 position =
-          fsInput.attributes.positionWC
-          - u_origin;
+        vec3 position = v_cityPosition;
 
         // ランドマークタワー専用領域
 
@@ -226,7 +217,7 @@ export function createNightBuildingShader(
 
         facadeColor = mix(
           facadeColor,
-          originalColor * 0.24
+          originalColor * 0.14
             + vec3(0.018, 0.020, 0.025),
           towerMask
         );
@@ -254,6 +245,13 @@ export function createNightBuildingShader(
             czm_inverseViewRotation
             * (surfaceNormal / normalLength)
           );
+        }
+        // 同じシェーダーを一日中使い、時刻変更時のモデル再構築を避ける。
+        float direct = max(0.0, dot(normalWC, czm_sunDirectionWC));
+        vec3 daylightColor = originalColor * (0.72 + 0.53 * direct);
+        if (u_nightStrength <= 0.0) {
+          material.diffuse = daylightColor;
+          return;
         }
         facadeColor *= 0.8 + 0.2 * abs(dot(normalWC, normalize(u_east + u_north * 0.6)));
         // 垂直面ほど1、屋根に近い面ほど0
@@ -683,10 +681,15 @@ export function createNightBuildingShader(
             * 0.85
         );
 
-        // 最終的な建物の夜景色
+        // 日没後は低い空の反射色を残し、遠方ほど青い霞に溶け込ませる。
+        float haze = 0.46 * smoothstep(450.0, 4600.0, length(surfacePosition));
+        nightColor = mix(nightColor, vec3(0.13, 0.17, 0.30), haze);
+        vec3 duskColor = daylightColor * mix(vec3(1.0), vec3(0.78, 0.58, 0.47),
+          smoothstep(0.0, 0.4, u_nightStrength));
+
 
         material.diffuse = mix(
-          originalColor,
+          duskColor,
           clamp(
             nightColor,
             vec3(0.0),
@@ -694,32 +697,8 @@ export function createNightBuildingShader(
           ),
           u_nightStrength
         );
-      
-        // TOWER_DIAGNOSTIC
 
-        vec3 diagnosticDelta =
-          fsInput.attributes.positionWC -
-          vec3(-3962867.156429, 3368911.683945, 3679066.038750);
-
-        vec3 diagnosticUp =
-          vec3(-0.620620345, 0.527601620, 0.580057685);
-
-        float diagnosticHeight =
-          dot(diagnosticDelta, diagnosticUp);
-
-        float diagnosticDistance = length(
-          diagnosticDelta -
-          diagnosticUp * diagnosticHeight
-        );
-
-        bool diagnosticTower =
-          diagnosticDistance < 85.0 &&
-          diagnosticHeight > 100.0;
-
-        // material.diffuse = diagnosticTower
-        //   ? vec3(1.0, 0.0, 1.0)
-        //   : vec3(0.03, 0.20, 0.85);
-}
+      }
     `,
   });
 }

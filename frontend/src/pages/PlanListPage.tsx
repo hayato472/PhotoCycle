@@ -9,7 +9,7 @@ export default function PlanListPage() {
   const location = useLocation();
 
   const [selectedPlanId, setSelectedPlanId] = useState(
-    mockPlans[0].id
+    mockPlans.find((plan) => plan.id === location.state?.selectedPlanId)?.id ?? mockPlans[0].id
   );
 
   const selectedPlan = mockPlans.find(
@@ -27,13 +27,14 @@ export default function PlanListPage() {
           ←
         </button>
 
-        <h1>撮影プラン</h1>
+        <h1>プランを選ぶ</h1>
+        <span className="step-index">2 / 3</span>
       </header>
 
       <div className="plan-list-content">
 
         <p className="plan-list-note">
-          開発モード：サンプルデータを表示しています
+          横浜のサンプルです。時間と撮影地点を比べて、1つ選んでください。
         </p>
 
         <div className="plan-cards">
@@ -110,12 +111,12 @@ export default function PlanListPage() {
           onClick={() => {
             if (!selectedPlan) return;
 
-            navigate(`/plans/${selectedPlan.id}`, {
+            void navigate(`/plans/${selectedPlan.id}`, {
               state: location.state,
             });
           }}
         >
-          選択したプランの詳細を見る →
+          「{selectedPlan?.title}」の詳細を見る →
         </button>
       </footer>
     </main>

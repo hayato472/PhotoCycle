@@ -52,16 +52,20 @@ export default function SearchConditionPage() {
   ];
 
   const [locationType, setLocationType] =
-    useState<LocationType>("gps");
+    useState<LocationType>(previousConditions?.locationType ?? "gps");
 
   const [locationName, setLocationName] =
-    useState("");
+    useState<string>(previousConditions?.locationName ?? "");
 
   const [gpsLocation, setGpsLocation] =
-    useState<StartCoordinates | null>(null);
+    useState<StartCoordinates | null>(
+      previousConditions?.locationType === "gps" ? previousConditions.startLocation : null
+    );
 
   const [mapLocation, setMapLocation] =
-    useState<StartCoordinates | null>(null);
+    useState<StartCoordinates | null>(
+      previousConditions?.locationType === "map" ? previousConditions.startLocation : null
+    );
 
   const [gpsLoading, setGpsLoading] =
     useState(false);
@@ -84,24 +88,23 @@ export default function SearchConditionPage() {
         ? mapLocation
         : null;
 
-  const [cycle, setCycle] = useState(true);
-  const [train, setTrain] = useState(true);
+  const [cycle, setCycle] = useState<boolean>(previousConditions?.cycle ?? true);
+  const [train, setTrain] = useState<boolean>(previousConditions?.train ?? true);
 
-  const now = new Date();
+  // 地点の時刻に合わせて、端末のタイムゾーンにかかわらず日本時間で入力する。
+  const [localNow] = useState(() => new Date(Date.now() + 9 * 3600_000).toISOString());
+  const [date, setDate] = useState<string>(previousConditions?.date ?? localNow.slice(0, 10));
+  const [time, setTime] = useState<string>(previousConditions?.time ?? localNow.slice(11, 16));
+  const [prepTime, setPrepTime] = useState<number>(previousConditions?.prepTime ?? 15);
 
-  const localNow = new Date(
-    now.getTime() - now.getTimezoneOffset() * 60000
-  ).toISOString();
-
-  const [date, setDate] = useState(
-    localNow.slice(0, 10)
-  );
-
-  const [time, setTime] = useState(
-    localNow.slice(11, 16)
-  );
-
-  const [prepTime, setPrepTime] = useState(15);
+  function getHint() {
+    if (locationType === "gps" && !gpsLocation) return "「現在地を取得」を押すか、別の出発方法を選んでください";
+    if (locationType === "map" && !mapLocation) return "地図で出発地点を選んでください";
+    if (locationType === "search" && !locationName.trim()) return "駅名や施設名を入力してください";
+    if (!date || !time) return "出発日と時刻を入力してください";
+    return "";
+  }
+  const hint = getHint();
 
   const locationOptions: {
     id: LocationType;
@@ -113,7 +116,7 @@ export default function SearchConditionPage() {
     },
     {
       id: "search",
-      label: "場所・駅名から検索",
+      label: "駅名・施設名を入力",
     },
     {
       id: "map",
@@ -195,6 +198,7 @@ export default function SearchConditionPage() {
         </button>
 
         <h1>撮影条件の設定</h1>
+        <span className="step-index">1 / 3</span>
       </header>
 
       <div className="search-content">
@@ -203,7 +207,7 @@ export default function SearchConditionPage() {
         {/* 撮影対象 */}
 
         <section className="search-section">
-          <h2>何を撮りたい？</h2>
+          <h2>撮影するもの</h2>
 
           <div className="celestial-options">
             {targetOptions.map((item) => (
@@ -279,7 +283,7 @@ export default function SearchConditionPage() {
                   ? "現在地を取得中..."
                   : gpsLocation
                     ? "現在地を再取得"
-                    : "◎ 現在地を取得"}
+                    : "現在地を取得"}
               </button>
 
               {gpsLocation && (
@@ -320,7 +324,8 @@ export default function SearchConditionPage() {
             <input
               className="location-input"
               type="text"
-              placeholder="駅名・施設名を入力"
+              aria-label="出発する駅名・施設名"
+              placeholder="例　桜木町駅"
               value={locationName}
               onChange={(e) =>
                 setLocationName(e.target.value)
@@ -391,7 +396,7 @@ export default function SearchConditionPage() {
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5" cy="17" r="3.5" /><circle cx="19" cy="17" r="3.5" /><path d="m5 17 4-7 4 7H5m8 0 3-7 3 7M8 8h3m4 0h2" /></svg>
               <span>シェアサイクル</span>
-              <small>{cycle ? "ON" : "OFF"}</small>
+              <small>{cycle ? "使う" : "使わない"}</small>
             </button>
 
             <button
@@ -404,7 +409,7 @@ export default function SearchConditionPage() {
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" /><path d="M5 11h14M8 21l2-3m6 3-2-3M8 15h.01M16 15h.01" /></svg>
               <span>鉄道</span>
-              <small>{train ? "ON" : "OFF"}</small>
+              <small>{train ? "使う" : "使わない"}</small>
             </button>
 
           </div>
@@ -413,7 +418,7 @@ export default function SearchConditionPage() {
         {/* 出発日時 */}
 
         <section className="search-section">
-          <h2>出発日時</h2>
+          <h2>出発日時（日本時間）</h2>
 
           <div className="datetime-options">
             <input
@@ -474,16 +479,13 @@ export default function SearchConditionPage() {
       {/* 固定フッター */}
 
       <footer className="search-footer">
+        {hint && <p className="search-footer-hint" role="status">{hint}</p>}
         <button
           type="button"
           className="search-submit-button"
-          disabled={
-            (locationType === "gps" ||
-              locationType === "map") &&
-            !startLocation
-          }
+          disabled={Boolean(hint)}
           onClick={() => {
-            navigate("/calculating", {
+            void navigate("/calculating", {
               state: {
                 targetBody,
                 locationType,
@@ -499,7 +501,7 @@ export default function SearchConditionPage() {
             });
           }}
         >
-          撮影プランを検索　→
+          撮影プランを確認する　→
         </button>
       </footer>
 

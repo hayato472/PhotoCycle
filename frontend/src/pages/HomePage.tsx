@@ -1,95 +1,47 @@
-
 import { useNavigate } from "react-router-dom";
+import { Aperture, ArrowRight, MapPin, MapPinned } from "lucide-react";
 import "../styles/HomePage.css";
 
 const compositions = [
-  { id: "above", label: "真上", image: "/images/above.jpg" },
-  { id: "between", label: "間", image: "/images/between.jpg" },
-  { id: "behind", label: "背後", image: "/images/behind.jpg" },
-  { id: "beside", label: "横", image: "/images/beside.jpg" },
+  ["above", "建物の真上に", "ビルの真上に浮かぶ月"],
+  ["between", "ビルの間に", "ビルの間からのぞく満月"],
+  ["behind", "建物の背後に", "夕日を背にした街のシルエット"],
+  ["beside", "タワーの横に", "タワーの横に並ぶ月"],
 ];
 
 export default function HomePage() {
   const navigate = useNavigate();
-
   return (
     <main className="home-page">
-
-      {/* ロゴ */}
       <header className="home-header">
-        <span className="home-logo">PhotoCycle</span>
+        <span className="home-logo"><Aperture aria-hidden="true" size={28}/>PhotoCycle</span>
+        <span><MapPin size={16} aria-hidden="true"/>横浜・みなとみらい</span>
       </header>
-
-      <div className="home-content">
-
-        {/* キャッチコピー */}
-        <section className="home-intro">
-          <h1>
-            まだ見ぬ絶景を、
-            <br />
-            撮りに行こう。
-          </h1>
-        </section>
-
-        {/* メイン画像 */}
-        <section className="home-hero">
-          <img
-            src="/images/hero.jpg"
-            alt="太陽と横浜の街並みの撮影イメージ"
-          />
-          <span className="image-caption">
-            撮影イメージ
-          </span>
-        </section>
-
-        <p className="home-description">
-          太陽と月、街並みが重なる特別な瞬間を。
-        </p>
-
-        {/* 4種類の撮影構図 */}
-        <section className="home-compositions">
-          <h2>出会える4つの構図</h2>
-
-          <div className="composition-grid">
-            {compositions.map((item) => (
-              <div
-                className="composition-card"
-                key={item.id}
-              >
-                <img
-                  src={item.image}
-                  alt={`${item.label}の撮影イメージ`}
-                />
-                <span>{item.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <p className="composition-caption">
-            撮影イメージ
-          </p>
-        </section>
-
-        {/* 対応地域 */}
-        <section className="home-region">
-          <span>対応地域</span>
-          <strong>横浜・みなとみらい</strong>
-        </section>
-
-      </div>
-
-      {/* 撮影プラン作成ボタン */}
-      <footer className="home-footer">
-        <button
-          type="button"
-          className="home-start-button"
-          onClick={() => navigate("/search")}
-        >
-          撮影プランを作成
-          <span>→</span>
-        </button>
-      </footer>
-
+      <section className="home-hero">
+        <img src="/images/hero.jpg" alt="日が沈む横浜の街並み" fetchPriority="high" />
+        <div>
+          <h1>街と空が重なる、<br/>その瞬間を撮ろう。</h1>
+          <p>太陽や月をどこから、何時に撮るか。<br/>撮影スポットと巡る順番を決められます。</p>
+          <button className="home-start-button" onClick={() => navigate("/search")}>
+            撮影プランを作る <ArrowRight aria-hidden="true" size={21}/>
+          </button>
+          <button className="home-sample" onClick={() => navigate("/plans/balance")}>
+            <MapPinned aria-hidden="true" size={18}/> 3Dでサンプルを見る
+          </button>
+        </div>
+      </section>
+      <section className="home-compositions">
+        <h2>どんな構図で撮る？</h2>
+        <div className="composition-grid">
+          {compositions.map(([id, label, alt]) => (
+            <figure key={id}>
+              <img loading="lazy" decoding="async" fetchPriority="low" src={`/images/${id}.jpg`} alt={alt}/>
+              <figcaption>{label}</figcaption>
+            </figure>
+          ))}
+        </div>
+        <p>写真は構図のイメージです。</p>
+      </section>
     </main>
   );
 }

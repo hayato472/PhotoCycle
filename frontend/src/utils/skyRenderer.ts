@@ -5,7 +5,11 @@ import type { WeatherResponse } from "../service/weatherApi";
 
 type RGB = readonly [number, number, number];
 
-const SIZE = 128;
+// 方向ごとの色を低解像度で作り、同じ空は地点切り替え時も再利用する。
+const SIZE = 96;
+type Cube = Record<"positiveX" | "negativeX" | "positiveY" | "negativeY" | "positiveZ" | "negativeZ", HTMLCanvasElement>;
+// WebGL 再初期化後に以前の描画面（黒い画像）を再利用しない。
+const skyCaches = new WeakMap<Cesium.Viewer, Map<string, Cube>>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const weatherCache = new Map<
   string,
@@ -90,10 +94,10 @@ export function skyWeatherWarning(
 
 // 太陽高度に応じた控えめな天空色。地平線と天頂を別々に設定。
 const PALETTE: { altitude: number; zenith: RGB; horizon: RGB }[] = [
-  { altitude: -18, zenith: [5, 9, 20], horizon: [24, 29, 42] },
-  { altitude: -12, zenith: [13, 24, 48], horizon: [42, 54, 79] },
-  { altitude: -6, zenith: [33, 51, 86], horizon: [102, 116, 140] },
-  { altitude: 0, zenith: [67, 105, 157], horizon: [177, 186, 198] },
+  { altitude: -18, zenith: [4, 9, 32], horizon: [55, 61, 102] },
+  { altitude: -12, zenith: [9, 19, 58], horizon: [73, 87, 138] },
+  { altitude: -6, zenith: [22, 43, 103], horizon: [208, 128, 131] },
+  { altitude: 0, zenith: [43, 83, 149], horizon: [255, 183, 121] },
   { altitude: 10, zenith: [77, 137, 191], horizon: [198, 216, 230] },
   { altitude: 40, zenith: [56, 117, 181], horizon: [193, 214, 231] },
   { altitude: 90, zenith: [52, 112, 179], horizon: [190, 212, 231] },
@@ -134,7 +138,7 @@ function createSkyModel(
   const palette = getPalette(altitude);
   const cloud = finite(cloud_cover)
     ? clamp01(cloud_cover / 100)
-    : 0.65; // 予報なしの中立的な参考表示（実際の雲量ではない）
+    : 0.28; // 予報なしの中立的な参考表示（実際の雲量ではない）
   const haze = finite(visibility)
     ? 1 - clamp01(visibility / 15000)
     : 0;
@@ -145,7 +149,7 @@ function createSkyModel(
   const twilight = Math.exp(-Math.pow((altitude + 1) / 7, 2));
 
   // 曇天になるほど夕焼けの彩度を落とす。
-  const warm = 0.40 * twilight * Math.pow(1 - cloud, 1.6)
+  const warm = 0.90 * twilight * Math.pow(1 - cloud, 1.3)
     * (1 - 0.65 * rain);
 
   const overcast = clamp01(0.92 * Math.pow(cloud, 1.2) + 0.16 * rain);
@@ -171,7 +175,7 @@ function sampleSky(
 ): RGB {
   // 各ピクセルの世界方向から、地平線〜天頂のグラデーションを求める。
   const height = clamp01(elevationDot);
-  const verticalMix = Math.pow(height, 0.62);
+  const verticalMix = Math.pow(clamp01(height * 1.45), 0.54);
   let color = mixRGB(model.horizon, model.zenith, verticalMix);
 
   // 暖色は太陽側かつ地平線付近に限定する。
@@ -179,9 +183,12 @@ function sampleSky(
   const horizonWeight = Math.exp(-height * 5.5);
   color = mixRGB(
     color,
-    [232, 172, 144],
+    [255, 152, 73],
     model.warm * facingSun * horizonWeight,
   );
+
+  const aureole = Math.pow(Math.max(0, sunDot), 80) * (1 - model.cloud);
+  color = mixRGB(color, [255, 238, 192], aureole * (0.3 * model.daylight + model.warm));
 
   // 視程が低い時は地平線付近を淡い灰色にする。
   const hazeColor = mixRGB([28, 31, 42], [190, 194, 200], model.daylight);
@@ -202,7 +209,7 @@ function makeFace(
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
   canvas.height = SIZE;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("Sky canvas unavailable");
 
   const image = ctx.createImageData(SIZE, SIZE);
@@ -221,7 +228,7 @@ function makeFace(
       const mid = cloudMask(model.layers[1], cloudTexture(nx, ny, nz, 15, 1.7));
       const high = cloudMask(model.layers[2], cloudTexture(nx, ny, nz, 23, 3.1));
       const opacity = smooth(-0.02, 0.15, height) * (1 - (1 - 0.65 * low) * (1 - 0.45 * mid) * (1 - 0.26 * high));
-      const cloudColor = mixRGB([34, 42, 58], [220, 225, 229], model.daylight);
+      const cloudColor = mixRGB([27, 33, 64], [235, 240, 247], model.daylight);
       const color = mixRGB(sky, cloudColor, opacity);
       const i = (y * SIZE + x) * 4;
       image.data[i] = Math.round(color[0]);
@@ -289,7 +296,7 @@ export function applySkyAppearance(
     Math.round(r), Math.round(g), Math.round(b), 255,
   );
 
-  const ground = mixRGB([22, 27, 38], [137, 144, 150], model.daylight);
+  const ground = mixRGB([13, 23, 48], [93, 145, 176], model.daylight);
   scene.globe.baseColor = Cesium.Color.fromBytes(
     Math.round(ground[0]), Math.round(ground[1]), Math.round(ground[2]), 255,
   );
@@ -404,7 +411,11 @@ export function applySkyAppearance(
   // CPUで6面の画像を作る。独自のWebGLシェーダーは使用しない。
   const face = (mapper: FaceMapper) => makeFace(mapper, up, sunDir, model);
   try {
-    const sources = {
+    const skies = skyCaches.get(viewer) ?? new Map<string, Cube>();
+    skyCaches.set(viewer, skies);
+    const key = [sun.datetime_utc, observer.latitude.toFixed(2), observer.longitude.toFixed(2),
+      sun.altitude_deg.toFixed(1), sun.azimuth_deg.toFixed(1), model.cloud, ...model.layers, model.haze, model.rain].join("/");
+    const sources = skies.get(key) ?? {
       positiveX: face((s, t) => [1, -t, -s]),
       negativeX: face((s, t) => [-1, -t, s]),
       positiveY: face((s, t) => [s, 1, t]),
@@ -412,6 +423,8 @@ export function applySkyAppearance(
       positiveZ: face((s, t) => [s, -t, 1]),
       negativeZ: face((s, t) => [-s, -t, -1]),
     };
+    skies.set(key, sources);
+    if (skies.size > 6) skies.delete(skies.keys().next().value!);
     if (scene.skyBox) {
       scene.skyBox.sources = sources;
       scene.skyBox.show = true;
@@ -455,4 +468,42 @@ export async function markSkyReference(
   ctx.textBaseline = "middle";
   ctx.fillText(warning, pad * 2, canvas.height - pad - height / 2);
   return canvas.toDataURL("image/webp", 0.98);
+}
+
+// 通信を待たずに使える概算値。撮影時刻の精密な天体データを取得できたら差し替える。
+export function localSun(lat: number, lon: number, height: number, iso: string): AstronomyPosition {
+  const time = Cesium.JulianDate.fromIso8601(iso);
+  const position = Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(time);
+  const fixed = Cesium.Matrix3.multiplyByVector(
+    Cesium.Transforms.computeTemeToPseudoFixedMatrix(time), position, new Cesium.Cartesian3(),
+  );
+  const origin = Cesium.Cartesian3.fromDegrees(lon, lat, height);
+  const transform = Cesium.Matrix4.inverseTransformation(
+    Cesium.Transforms.eastNorthUpToFixedFrame(origin), new Cesium.Matrix4(),
+  );
+  const dir = Cesium.Matrix4.multiplyByPoint(transform, fixed, new Cesium.Cartesian3());
+  const altitude = Cesium.Math.toDegrees(Math.atan2(dir.z, Math.hypot(dir.x, dir.y)));
+  const distance = Cesium.Cartesian3.magnitude(dir) / 1000;
+  return {
+    body: "sun", observer: { latitude: lat, longitude: lon, ellipsoid_height_m: height },
+    datetime_utc: iso, distance_km: distance, altitude_deg: altitude,
+    azimuth_deg: (360 + Cesium.Math.toDegrees(Math.atan2(dir.x, dir.y))) % 360,
+    angular_diameter_deg: 2 * Cesium.Math.toDegrees(Math.asin(695700 / distance)),
+    illumination_percent: null, phase_angle_deg: null,
+    refraction_applied: false, above_geometric_horizon: altitude >= 0,
+  };
+}
+
+// 横浜の夕景は季節で時刻が変わる。太陽が地平線の約3度下になる時刻を探す。
+export function sampleTime(date: string, mode: "day" | "dusk" | "night", lat: number, lon: number) {
+  const noon = Date.parse(date + "T12:00:00+09:00");
+  if (mode !== "dusk") return new Date(noon + (mode === "night" ? 9 : 0) * 3600000).toISOString();
+  let start = 0, end = 540;
+  while (end - start > 1) {
+    const minutes = Math.floor((start + end) / 2);
+    const iso = new Date(noon + minutes * 60000).toISOString();
+    if (localSun(lat, lon, 40, iso).altitude_deg > -3) start = minutes;
+    else end = minutes;
+  }
+  return new Date(noon + end * 60000).toISOString();
 }

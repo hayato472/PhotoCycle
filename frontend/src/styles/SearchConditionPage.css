@@ -52,7 +52,7 @@
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 0 16px 120px;
+  padding: 0 16px calc(160px + env(safe-area-inset-bottom));
 }
 
 
@@ -365,7 +365,7 @@
   }
 
   .search-content {
-    padding: 0 16px 120px;
+    padding: 0 16px calc(160px + env(safe-area-inset-bottom));
   }
 
   .location-option {
@@ -580,3 +580,21 @@
     height: 280px;
   }
 }
+.search-footer-hint {
+  max-width: 480px;
+  margin: 0 auto 8px;
+  color: #D6D2E0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* Clearer selection states for the search form. */
+.search-page { background: radial-gradient(ellipse at 50% 0, #242338 0, #10151d 55%); }
+.search-section h2::before { content: ""; display: inline-block; width: 4px; height: 18px; margin-right: 10px; border-radius: 4px; background: #c9bfe2; vertical-align: -3px; }
+.location-option, .transport-option, .prep-option { border-color: #3b4655; }
+.location-option.selected, .transport-option.selected, .prep-option.selected, .celestial-option.selected { background: #39364b; border-color: #c9bfe2; box-shadow: inset 0 0 0 1px #c9bfe2; color: #f8f6fc; }
+.celestial-option, .transport-option { position: relative; }
+.celestial-option.selected::after, .transport-option.selected::after { content: ""; position: absolute; top: 10px; right: 12px; width: 6px; height: 10px; border-right: 2px solid #e3daf7; border-bottom: 2px solid #e3daf7; transform: rotate(45deg); }
+.search-submit-button:disabled { opacity: 1; background: #303844; color: #c3cbd6; }
+.search-footer { box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18); }

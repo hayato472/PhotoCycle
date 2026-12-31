@@ -8,24 +8,8 @@ import "../styles/CalculatingPage.css";
 // 新規検索時の計算項目
 
 const searchStages = [
-  {
-    id: "celestial",
-    icon: "☀",
-    title: "太陽・月の位置を計算",
-    description: "撮影日時の天体位置を調べます",
-  },
-  {
-    id: "composition",
-    icon: "◎",
-    title: "撮影地点・構図の探索",
-    description: "建物と太陽・月の位置関係を調べます",
-  },
-  {
-    id: "routing",
-    icon: "↝",
-    title: "最適な移動ルートの計算",
-    description: "移動手段と撮影時間を考慮します",
-  },
+  { id: "route", icon: "1", title: "プランを選ぶ", description: "所要時間と撮影地点を比べます" },
+  { id: "preview", icon: "2", title: "3Dで景色を見る", description: "昼・夕方・夜の違いも確認できます" },
 ];
 
 // 再計算時の計算項目
@@ -77,13 +61,13 @@ export default function CalculatingPage() {
   function handleCancel() {
     if (isReplan) {
       if (!hasValidReplanSession) {
-        navigate("/plans", {
+        void navigate("/plans", {
           replace: true,
         });
         return;
       }
 
-      navigate(`/replan/${request.planId}`, {
+      void navigate(`/replan/${request.planId}`, {
         state: request.originalSession,
         replace: true,
       });
@@ -91,7 +75,7 @@ export default function CalculatingPage() {
       return;
     }
 
-    navigate("/search", {
+    void navigate("/search", {
       state: request,
       replace: true,
     });
@@ -105,7 +89,7 @@ export default function CalculatingPage() {
         return;
       }
 
-      navigate(`/replan/${request.planId}`, {
+      void navigate(`/replan/${request.planId}`, {
         state: {
           ...request.originalSession,
           replanResult: {
@@ -123,7 +107,7 @@ export default function CalculatingPage() {
       return;
     }
 
-    navigate("/plans", {
+    void navigate("/plans", {
       state: request,
       replace: true,
     });
@@ -142,7 +126,7 @@ export default function CalculatingPage() {
 
         {/* 天体アニメーション */}
 
-        <div
+        {isReplan && <div
           className="orbit-animation"
           aria-hidden="true"
         >
@@ -153,7 +137,7 @@ export default function CalculatingPage() {
           </div>
 
           <div className="orbit-sun" />
-        </div>
+        </div>}
 
         {/* タイトル */}
 
@@ -161,13 +145,13 @@ export default function CalculatingPage() {
           <h1>
             {isReplan
               ? "撮影プランを再計算中"
-              : "撮影プランを計算中"}
+              : "撮影プランを確認"}
           </h1>
 
           <p>
             {isReplan
               ? "残りの撮影プランを見直しています"
-              : "特別な瞬間を探しています"}
+              : "横浜の撮影プランを試せます"}
           </p>
         </section>
 
@@ -217,14 +201,13 @@ export default function CalculatingPage() {
 
         <p className="calculating-note">
           {isReplan
-            ? "再計算APIは未接続です"
-            : "計算APIは未接続です"}
+            ? "再計算はサンプルで確認できます。"
+            : "入力した日時は3Dの景色に反映されます。撮影場所とルートはサンプルです。"}
         </p>
 
-        {/* 開発モード専用ボタン */}
+        {/* サンプルの表示 */}
 
-        {import.meta.env.DEV &&
-          (!isReplan || hasValidReplanSession) && (
+        {(!isReplan || hasValidReplanSession) && (
             <button
               type="button"
               className="calculating-demo-button"

@@ -1,505 +1,171 @@
-
+import { Component, lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import {
-  useState,
-  lazy,
-  Suspense,
-} from "react";
-
-import {
-  useNavigate,
-  useParams,
-  useLocation,
-} from "react-router-dom";
-
+  ArrowLeft, Bike, Box, Camera, Check, ChevronRight, Clock, Footprints,
+  Map as MapIcon, Moon, Navigation, Sun, Sunset, TrainFront,
+} from "lucide-react";
 import { mockPlans } from "../mocks/mockPlans";
-
-import {
-  getShootingDateTime,
-} from "../utils/shootingDateTime";
-
+import { getShootingDateTime } from "../utils/shootingDateTime";
 import "../styles/PlanDetailPage.css";
 
-const PlanMap = lazy(
-  () => import("../components/PlanMap")
-);
+const PlanMap = lazy(() => import("../components/PlanMap"));
+const ShootingPreview3D = lazy(() => import("../components/ShootingPreview3D"));
 
-const ShootingPreview3D = lazy(
-  () => import("../components/ShootingPreview3D")
-);
+const modes = [
+  { id: "plan", label: "撮影時刻", Icon: Clock },
+  { id: "day", label: "昼", Icon: Sun },
+  { id: "dusk", label: "夕方", Icon: Sunset },
+  { id: "night", label: "夜", Icon: Moon },
+] as const;
+const transport = { 徒歩: Footprints, シェアサイクル: Bike, 鉄道: TrainFront };
+const clock = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 
-
-export default function PlanDetailPage() {
-  const location = useLocation();
-  const { planId } = useParams();
-
-  const searchConditions =
-    location.state?.searchConditions ??
-    location.state;
-
-  const pageKey = [
-    planId,
-    searchConditions?.date,
-    searchConditions?.time,
-  ].join(":");
-
-  return (
-    <PlanDetailContent key={pageKey} />
-  );
+// 地図ライブラリの取得に失敗しても、時刻表やナビは操作できるようにする。
+class MapBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed
+      ? <p className="trip-loading" role="alert">地図を開けません。通信環境を確認して、ページを再読み込みしてください。</p>
+      : this.props.children;
+  }
 }
 
-function PlanDetailContent() {
-  const navigate = useNavigate();
-  const location = useLocation();
+export default function PlanDetailPage() {
   const { planId } = useParams();
+  return <Trip key={planId} />;
+}
 
-  const [expandedStopId, setExpandedStopId] =
-    useState<string | null>(null);
-
-  const [activeStopId, setActiveStopId] =
-    useState<string | null>(null);
-
-  const plan = mockPlans.find(
-    (item) => item.id === planId
+function Trip() {
+  const { planId } = useParams();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const conditions = state?.searchConditions ?? state;
+  const plan = mockPlans.find(item => item.id === planId);
+  const [index, setIndex] = useState(0);
+  const [route, setRoute] = useState(false);
+  const [mode, setMode] = useState<typeof modes[number]["id"]>(
+    getShootingDateTime(conditions, 0) ? "plan" : "night",
   );
+  const panel = useRef<HTMLElement>(null);
+  const [today] = useState(() => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
 
-  const searchConditions =
-    location.state?.searchConditions ??
-    location.state;
-
-  if (!plan) {
-    return (
-      <main className="plan-detail-page">
-        <p>撮影プランが見つかりません。</p>
-
-        <button
-          type="button"
-          onClick={() => navigate("/plans")}
-        >
-          プラン一覧に戻る
-        </button>
-      </main>
-    );
+  if (!plan?.stops.length) {
+    return <main className="trip"><p>撮影プランが見つかりません。</p>
+      <button onClick={() => navigate("/plans")}>プラン一覧に戻る</button></main>;
   }
 
-  const activeId =
-    activeStopId ?? plan.stops[0]?.id;
+  const stop = plan.stops[index];
+  const datetime = getShootingDateTime(conditions, stop.arrivalOffset);
+  const date = datetime ? new Date(Date.parse(datetime) + 9 * 3600_000).toISOString().slice(0, 10) : today;
+  const showTime = (offset: number) => {
+    const iso = getShootingDateTime(conditions, offset);
+    return iso ? clock.format(new Date(iso)) : `出発${offset}分後`;
+  };
 
-  function formatTime(offset: number) {
-    const shootingDateTime =
-      getShootingDateTime(
-        searchConditions,
-        offset
-      );
-
-    if (!shootingDateTime) {
-      return `出発から${offset}分後`;
+  function selectSpot(i: number) {
+    setIndex(i);
+    setRoute(false);
+    if (window.matchMedia("(max-width: 899px)").matches) {
+      panel.current?.scrollIntoView({ block: "start" });
+      panel.current?.focus({ preventScroll: true });
     }
-
-    return new Date(
-      shootingDateTime
-    ).toLocaleTimeString("ja-JP", {
-      timeZone: "Asia/Tokyo",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
-  }
-
-  function handleStartNavigation() {
-    navigate(`/movement/${plan!.id}`, {
-      state: {
-        planId: plan!.id,
-        activePlan: plan,
-        searchConditions,
-        completedStopIds: [],
-        shootingRecords: [],
-        currentIndex: 0,
-        phase: "moving",
-        startedAt: new Date().toISOString(),
-      },
-    });
-  }
-
-  function handleStopClick(stopId: string) {
-
-    if (activeId !== stopId) {
-      setActiveStopId(stopId);
-      setExpandedStopId(null);
-      return;
-    }
-
-    setExpandedStopId((current) =>
-      current === stopId ? null : stopId
-    );
   }
 
   return (
-    <main className="plan-detail-page">
-
-      {/* ヘッダー */}
-
-      <header className="plan-detail-header">
-        <button
-          type="button"
-          className="plan-detail-back-button"
-          aria-label="プラン一覧に戻る"
-          onClick={() =>
-            navigate("/plans", {
-              state: searchConditions,
-            })
-          }
-        >
-          ←
+    <main className="trip">
+      <header className="trip-header">
+        <button aria-label="プラン一覧に戻る"
+          onClick={() => navigate("/plans", { state: { ...conditions, selectedPlanId: plan.id } })}>
+          <ArrowLeft size={21} />
         </button>
-
-        <h1>撮影プラン詳細</h1>
+        <h1>撮影プラン詳細</h1><span className="step-index">3 / 3</span>
       </header>
-
-      <div className="plan-detail-content">
-
-        {/* プラン概要 */}
-
-        <section className="plan-detail-overview">
-
+      <div className="trip-body">
+        <section className="trip-summary">
           <h2>{plan.title}</h2>
-
-          <div className="plan-detail-summary">
-            <span>{plan.duration} min</span>
-            <span>{plan.stops.length} spots</span>
-          </div>
-
-          <p className="plan-detail-transport">
-            {plan.transport}
-          </p>
-
+          <span><Clock size={17}/>{plan.duration}分</span>
+          <span><Camera size={17}/>{plan.stops.length}地点</span>
+          <span>{plan.transport}</span>
         </section>
-
-        {/* 撮影ルート */}
-
-        <section className="plan-detail-map-section">
-
-          <h2>撮影ルート</h2>
-
-          <Suspense
-            fallback={
-              <div className="plan-map-placeholder">
-                地図を読み込んでいます...
+        <div className="trip-grid">
+          <section className="trip-stage" ref={panel} tabIndex={-1} aria-label="撮影地点の地図">
+            <div className="trip-switch" role="group" aria-label="地図の種類">
+              <button aria-pressed={!route} onClick={() => setRoute(false)}><Box size={19}/>3Dで見る</button>
+              <button aria-pressed={route} onClick={() => setRoute(true)}><MapIcon size={19}/>ルート地図</button>
+            </div>
+            <div className="trip-title" aria-live="polite">
+              <h2>{route ? "撮影ルート" : stop.name}</h2>
+              <span>{route ? plan.stops.length + "地点" : showTime(stop.arrivalOffset) + " 撮影"}</span>
+            </div>
+            {!route && <div className="trip-times" role="group" aria-label="景色の時間帯">
+              {modes.map(({ id, label, Icon }) =>
+                <button key={id} disabled={id === "plan" && !datetime}
+                  aria-pressed={mode === id} onClick={() => setMode(id)}>
+                  <Icon size={18} />{label}
+                </button>
+              )}
+            </div>}
+            <MapBoundary key={String(route)}>
+              <Suspense fallback={<div className="trip-loading" role="status">地図を準備しています…</div>}>
+                {route
+                  ? <PlanMap plan={plan} />
+                  : <ShootingPreview3D stop={stop} shootingDateTime={datetime}
+                      targetBody={conditions?.targetBody ?? "auto"} previewMode={mode} previewDate={date}/>}
+              </Suspense>
+            </MapBoundary>
+            {!route && <>
+              <p className="trip-hint">{datetime
+                ? "時間帯を変えても撮影予定は変わりません。"
+                : "撮影時刻を見るには、撮影条件で日時を指定してください。"}</p>
+              <div className="trip-tip">
+                <strong><Camera size={18}/>撮影のポイント</strong>
+                <p>{stop.reason}。撮影時間は{stop.shootingMinutes}分です。</p>
+                <details><summary>撮影地点の座標</summary>
+                  緯度 {stop.latitude.toFixed(5)}　経度 {stop.longitude.toFixed(5)}
+                </details>
               </div>
-            }
-          >
-            <PlanMap plan={plan} />
-          </Suspense>
-
-        </section>
-
-        {/* 撮影スケジュール */}
-
-        <section className="plan-detail-timeline">
-
-          <div className="schedule-section-header">
+            </>}
+          </section>
+          <section className="trip-itinerary">
             <h2>撮影スケジュール</h2>
-
-            <span>
-              {plan.stops.length} SPOTS
-            </span>
-          </div>
-
-          <div className="schedule-card-list">
-
-            {plan.stops.map((stop, index) => {
-              const nextStop = plan.stops[index + 1];
-
-              const nextLeg = nextStop
-                ? plan.legs.find(
-                    (leg) =>
-                      leg.fromStopId === stop.id &&
-                      leg.toStopId === nextStop.id
-                  )
-                : undefined;
-
-              const isActive =
-                activeId === stop.id;
-
-              const isExpanded =
-                isActive &&
-                expandedStopId === stop.id;
-
-              const shootingDateTime =
-                getShootingDateTime(
-                  searchConditions,
-                  stop.arrivalOffset
-                );
-
-              return (
-                <div
-                  className="schedule-item"
-                  key={stop.id}
-                >
-
-                  <article
-                    className={`schedule-card ${
-                      isExpanded ? "is-expanded" : ""
-                    }`}
-                  >
-
-                    {/* 操作可能な3Dプレビュー */}
-
-                    {isActive && (
-                      <div className="schedule-card-live-preview">
-
-                        <Suspense
-                          fallback={
-                            <div className="schedule-card-live-loading">
-                              3Dモデルを読み込んでいます...
-                            </div>
-                          }
-                        >
-                          <ShootingPreview3D
-                            key={[
-                              stop.id,
-                              shootingDateTime,
-                            ].join(":")}
-                            stop={stop}
-                            shootingDateTime={shootingDateTime}
-                             targetBody={
-                               searchConditions?.targetBody ?? "auto"
-                             }
-                          />
-                        </Suspense>
-
-                      </div>
-                    )}
-
-                    {/* 地点の切り替え・詳細ボタン */}
-
-                    <button
-                      type="button"
-                      className="schedule-card-live-trigger"
-                      aria-expanded={
-                        isActive ? isExpanded : undefined
-                      }
-                      aria-controls={
-                        isActive
-                          ? `details-${stop.id}`
-                          : undefined
-                      }
-                      aria-label={
-                        isActive
-                          ? `${stop.name}の詳細`
-                          : `${stop.name}の3Dを表示`
-                      }
-                      onClick={() => handleStopClick(stop.id)}
-                    >
-
-                      <span className="schedule-card-live-number">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-
-                      <div className="schedule-card-live-title">
-                        <strong>{stop.name}</strong>
-
-                        {!isActive && (
-                          <small>3Dを表示</small>
-                        )}
-                      </div>
-
-                      <span className="schedule-card-live-time">
-                        {formatTime(stop.arrivalOffset)}
-                      </span>
-
-                      <span
-                        className="schedule-card-live-arrow"
-                        aria-hidden="true"
-                      >
-                        {isActive
-                          ? isExpanded ? "⌃" : "⌄"
-                          : "›"}
-                      </span>
-
+            <p className="trip-hint">地点を選ぶと、その場所の景色が見られます。</p>
+            <ol>
+              {plan.stops.map((item, i) => {
+                const leg = plan.legs.find(l => l.fromStopId === item.id && l.toStopId === plan.stops[i + 1]?.id);
+                const Icon = leg && transport[leg.mode];
+                const selected = index === i && !route;
+                return (
+                  <li key={item.id}>
+                    <button aria-pressed={selected} aria-label={item.name + "の3Dを見る " + showTime(item.arrivalOffset)}
+                      onClick={() => selectSpot(i)}>
+                      <span>{i + 1}</span>
+                      <span><strong>{item.name}</strong>
+                        <small>{showTime(item.arrivalOffset)} ・ 撮影{item.shootingMinutes}分 ・ {item.composition}</small></span>
+                      {selected ? <Check size={20}/> : <ChevronRight size={20}/>}
                     </button>
-
-                    {/* タップ時のみ表示する詳細 */}
-
-                    {isExpanded && (
-                      <div
-                        id={`details-${stop.id}`}
-                        className="schedule-card-details"
-                      >
-
-                        {/* 撮影情報 */}
-
-                        <div className="schedule-detail-grid">
-
-                          <div className="schedule-detail-cell">
-                            <span>撮影予定</span>
-
-                            <strong>
-                              {formatTime(stop.arrivalOffset)}
-                            </strong>
-                          </div>
-
-                          <div className="schedule-detail-cell">
-                            <span>撮影時間</span>
-
-                            <strong>
-                              {stop.shootingMinutes}分
-                            </strong>
-                          </div>
-
-                          <div className="schedule-detail-cell">
-                            <span>構図</span>
-
-                            <strong>
-                              {stop.composition}
-                            </strong>
-                          </div>
-
-                          <div className="schedule-detail-cell">
-                            <span>都市モデル</span>
-
-                            <strong>PLATEAU</strong>
-                          </div>
-
-                        </div>
-
-                        {/* 撮影地点の選定理由 */}
-
-                        <div className="schedule-detail-reason">
-                          <h4>撮影ポイント</h4>
-                          <p>{stop.reason}</p>
-                        </div>
-
-                        {/* 座標 */}
-
-                        <div className="schedule-detail-coordinates">
-
-                          <span>
-                            緯度 {stop.latitude.toFixed(5)}
-                          </span>
-
-                          <span>
-                            経度 {stop.longitude.toFixed(5)}
-                          </span>
-
-                        </div>
-
-                      </div>
-                    )}
-
-                  </article>
-
-                  {/* 地点間の移動 */}
-
-                  {nextLeg && (
-                    <div className="schedule-leg">
-
-                      <span className="schedule-leg-line" />
-
-                      <div className="schedule-leg-info">
-
-                        {nextLeg.mode === "徒歩" && (
-                          <svg
-                            width="19"
-                            height="19"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            aria-hidden="true"
-                          >
-                            <circle cx="13" cy="4" r="2" />
-                            <path d="m7 21 4-7 3 3 2 4" />
-                            <path d="m6 12 4-5 4 1 3 4 3 1" />
-                            <path d="m10 7 1 7" />
-                          </svg>
-                        )}
-
-                        {nextLeg.mode === "シェアサイクル" && (
-                          <svg
-                            width="21"
-                            height="21"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            aria-hidden="true"
-                          >
-                            <circle cx="5" cy="17" r="4" />
-                            <circle cx="19" cy="17" r="4" />
-                            <path d="m5 17 5-9 5 9H5" />
-                            <path d="m15 17 4-9" />
-                            <path d="M16 8h4" />
-                            <path d="M8 8h4" />
-                          </svg>
-                        )}
-
-                        {nextLeg.mode === "鉄道" && (
-                          <svg
-                            width="20"
-                            height="20"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            aria-hidden="true"
-                          >
-                            <rect
-                              x="5"
-                              y="3"
-                              width="14"
-                              height="16"
-                              rx="4"
-                            />
-                            <path d="M5 11h14" />
-                            <path d="M12 3v8" />
-                            <path d="m8 19-2 3" />
-                            <path d="m16 19 2 3" />
-                            <circle cx="9" cy="15" r="1" />
-                            <circle cx="15" cy="15" r="1" />
-                          </svg>
-                        )}
-
-                        <span>{nextLeg.mode}</span>
-
-                        <strong>
-                          {nextLeg.duration} min
-                        </strong>
-
-                      </div>
-
-                      <span className="schedule-leg-line" />
-
-                    </div>
-                  )}
-
-                </div>
-              );
-            })}
-
-          </div>
-
-        </section>
-
-        <p className="plan-detail-note">
-          開発用サンプルプラン・建築物モデルによる予想図
-        </p>
-
+                    {leg && Icon && <div className="trip-leg"><Icon size={18}/>{leg.mode}で{leg.duration}分</div>}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="trip-hint">横浜のサンプルプランです。景色・雲・夜間の照明はシミュレーションです。</p>
+          </section>
+        </div>
       </div>
-
-      {/* 固定フッター */}
-
-      <footer className="plan-detail-footer">
-
-        <button
-          type="button"
-          className="plan-detail-start-button"
-          onClick={handleStartNavigation}
-        >
-          目的地に向かう →
+      <footer className="trip-footer">
+        <button className="trip-start" onClick={() => navigate(`/movement/${plan.id}`, {
+          state: {
+            planId: plan.id, activePlan: plan, searchConditions: conditions,
+            completedStopIds: [], shootingRecords: [], currentIndex: 0, phase: "moving",
+            startedAt: new Date().toISOString(),
+          },
+        })}>
+          <Navigation size={20}/>最初の地点へ向かう
         </button>
-
       </footer>
-
     </main>
   );
 }
