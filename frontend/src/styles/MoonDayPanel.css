@@ -1,0 +1,109 @@
+.moon-day-panel {
+  background: #1c232d;
+  color: #f2f0ed;
+  border: 1px solid #343b47;
+  border-radius: 16px;
+  padding: 16px;
+  margin: 16px 0;
+}
+
+.moon-day-panel h2 {
+  font-size: 19px;
+  margin: 0 0 16px;
+}
+
+.moon-day-panel h3 {
+  font-size: 15px;
+  margin: 18px 0 10px;
+}
+
+.moon-phase-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.moon-phase-image {
+  width: 100px;
+  height: 100px;
+  flex-shrink: 0;
+}
+
+.moon-phase-row small,
+.moon-events small {
+  display: block;
+  color: #b8bdc5;
+  margin-top: 5px;
+}
+
+.moon-illumination {
+  font-size: 28px;
+  font-weight: 600;
+  color: #aca3c4;
+}
+
+.moon-position-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+
+.moon-warning {
+  padding: 12px;
+  border-radius: 8px;
+  background: #302b38;
+  color: #d9cbe9;
+  font-size: 13px;
+}
+
+.moon-altitude-graph {
+  display: block;
+  width: 100%;
+}
+
+.moon-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 12px 0;
+}
+
+.moon-events strong {
+  display: block;
+  font-size: 22px;
+  margin-top: 4px;
+}
+
+.moon-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.moon-candidate {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #404653;
+  border-radius: 10px;
+  background: #252c36;
+}
+
+.moon-candidate span {
+  color: #b8bdc5;
+  font-size: 13px;
+}
+
+.moon-disclaimer {
+  display: block;
+  margin-top: 16px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #b8bdc5;
+}

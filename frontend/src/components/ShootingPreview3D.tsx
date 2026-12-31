@@ -31,7 +31,7 @@ type City = {
   shader?: C.CustomShader;
 };
 
-type Action = "in" | "out" | "reset" | "tower";
+type Action = "in" | "out" | "reset" | "tower" | "celestial";
 const label = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
 });
@@ -127,6 +127,7 @@ export default function ShootingPreview3D({
   const recovered = useRef(false);
   const [status, setStatus] = useState("");
   const [warning, setWarning] = useState("");
+  const [celestialMessage, setCelestialMessage] = useState("");
   const [grid, setGrid] = useState(false);
   const [overhead, setOverhead] = useState<boolean | null>(null);
   const [defaultDate] = useState(() => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
@@ -216,6 +217,11 @@ export default function ShootingPreview3D({
     pose.heightMeters += lift;
     let original = { ...pose };
     let touched = false;
+
+    let celestialTarget: AstronomyPosition | null = null;
+    let astronomyReady = false;
+
+    setCelestialMessage("");
     let heightNote = "";
     let skyNote = planned ? "天体を計算中" : "参考時刻";
     let weather: Awaited<ReturnType<typeof loadSkyWeather>> = null;
@@ -276,6 +282,35 @@ export default function ShootingPreview3D({
     action.current = (name) => {
       touched = true;
       if (name === "tower") lookAtLandmarkTower(viewer, pose);
+      else if (name === "celestial") {
+        if (!astronomyReady) {
+          setCelestialMessage("天体情報が未取得です");
+          return;
+        }
+
+        if (!celestialTarget) {
+          setCelestialMessage("対象の天体は地平線の下です");
+          return;
+        }
+
+        applyCelestialCamera(
+          viewer,
+          pose,
+          celestialTarget
+        );
+
+        setCelestialMessage(
+          (celestialTarget.body === "moon" ? "月" : "太陽")
+          + " 方位 "
+          + celestialTarget.azimuth_deg.toFixed(1)
+          + "° / 高度 "
+          + celestialTarget.altitude_deg.toFixed(1)
+          + "°"
+        );
+
+        takePhoto();
+        return;
+      }
       else if (name === "reset") Object.assign(pose, original);
       else pose.focalLength = C.Math.clamp(
         pose.focalLength * (name === "in" ? 1.35 : 1 / 1.35),
@@ -286,7 +321,7 @@ export default function ShootingPreview3D({
     };
 
     // 標高に依存しない予報とタイル取得は並行。操作後に遅れてカメラを動かさない。
-    if (planned) {
+    {
       void loadSkyWeather(iso, signal).then(result => {
         if (signal.aborted || !result) return;
         weather = result;
@@ -305,17 +340,27 @@ export default function ShootingPreview3D({
         applyShootingCamera(viewer, pose);
       } else heightNote = "高さは概算";
       setWarning(notes());
-      if (!planned) return;
+
       try {
         const positions = await getCelestialPositions({
           latitude: pose.latitude, longitude: pose.longitude, ellipsoid_height_m: pose.heightMeters,
         }, iso, signal);
         if (signal.aborted) return;
         const target = selectTargetCelestialBody(positions, targetBody);
+
+        celestialTarget = target;
+        astronomyReady = true;
+
+        console.info("[Celestial positions]", {
+          datetime: iso,
+          sun: positions.sun,
+          moon: positions.moon,
+          target,
+        });
         skyNote = target ? "" : "対象は地平線の下です";
         illuminate(positions.sun);
         renderCelestialBodies(viewer, [positions.sun, positions.moon]);
-        if (target && !touched) {
+        if (planned && target && !touched) {
           applyCelestialCamera(viewer, pose, target);
           original = { ...pose };
         }
@@ -362,9 +407,15 @@ export default function ShootingPreview3D({
           <button aria-label="拡大" onClick={() => action.current?.("in")}><Plus size={19}/></button>
           <button aria-label="縮小" onClick={() => action.current?.("out")}><Minus size={19}/></button>
           <button onClick={() => action.current?.("tower")}><Crosshair size={17}/>タワー</button>
+          <button onClick={() => action.current?.("celestial")}>天体</button>
           <button onClick={() => action.current?.("reset")}><RotateCcw size={17}/>元に戻す</button>
           <button aria-label="構図の補助線" aria-pressed={grid} onClick={() => setGrid(v => !v)}><Grid3x3 size={18}/></button>
         </div>
+        {celestialMessage && (
+          <p className="scene-caption" role="status">
+            {celestialMessage}
+          </p>
+        )}
         <details className="scene-note">
           <summary>ドラッグで見回せます　操作方法と出典</summary>
           <p>2本指または＋と−で拡大・縮小できます。タワーを押すと横浜ランドマークタワーに向きます。上空は撮影位置から35m高い参考視点です。</p>

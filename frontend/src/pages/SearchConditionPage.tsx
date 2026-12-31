@@ -12,6 +12,7 @@ import type {
   CelestialPreference,
 } from "../utils/celestialCamera";
 import "../styles/SearchConditionPage.css";
+import MoonDayPanel from "../components/MoonDayPanel";
 
 import type {
   StartCoordinates,
@@ -440,6 +441,13 @@ export default function SearchConditionPage() {
             />
           </div>
         </section>
+
+        {targetBody === "moon" && date && (
+          <MoonDayPanel
+            date={date}
+            time={time}
+          />
+        )}
 
         {/* 撮影準備時間 */}
 
