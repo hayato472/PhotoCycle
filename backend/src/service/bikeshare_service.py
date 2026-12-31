@@ -375,6 +375,29 @@ class BikeShareService:
         # Evaluate freshness after external data acquisition.
         now = self._current_time()
 
+        return self._search_indexed_snapshots(
+            latitude,
+            longitude,
+            radius_m,
+            purpose,
+            limit,
+            indexed_snapshots,
+            provider_states,
+            now,
+        )
+
+    def _search_indexed_snapshots(
+        self,
+        latitude,
+        longitude,
+        radius_m,
+        purpose,
+        limit,
+        indexed_snapshots,
+        provider_states,
+        now,
+    ) -> NearbySearchResult:
+
         snapshots_by_provider = {}
         distance_sequences = []
 
@@ -461,6 +484,73 @@ class BikeShareService:
             stations=tuple(nearby),
             providers=provider_states,
         )
+
+    def search_route_stations(
+        self,
+        origin_latitude: float,
+        origin_longitude: float,
+        destination_latitude: float,
+        destination_longitude: float,
+        provider: BikeShareProvider,
+        radius_m: float = 500.0,
+        limit: int = DEFAULT_LIMIT,
+    ) -> tuple[NearbySearchResult, NearbySearchResult]:
+
+        validate_coordinates(
+            origin_latitude,
+            origin_longitude,
+        )
+
+        validate_coordinates(
+            destination_latitude,
+            destination_longitude,
+        )
+
+        validate_radius(radius_m)
+        validate_limit(limit)
+
+        provider = BikeShareProvider(provider)
+
+        snapshot, index = self._get_indexed_snapshot(
+            provider,
+        )
+
+        if not snapshot.has_information:
+            raise BikeShareUnavailableError(
+                "No station information is available"
+            )
+
+        indexed_snapshots = ((snapshot, index),)
+        provider_states = (
+            self._provider_state(snapshot),
+        )
+
+        now = self._current_time()
+
+        rentals = self._search_indexed_snapshots(
+            origin_latitude,
+            origin_longitude,
+            radius_m,
+            StationPurpose.RENT,
+            limit,
+            indexed_snapshots,
+            provider_states,
+            now,
+        )
+
+        returns = self._search_indexed_snapshots(
+            destination_latitude,
+            destination_longitude,
+            radius_m,
+            StationPurpose.RETURN,
+            limit,
+            indexed_snapshots,
+            provider_states,
+            now,
+        )
+
+        return rentals, returns
+
     def search_nearby_candidate(
         self,
         candidate_id: str,

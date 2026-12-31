@@ -1,0 +1,113 @@
+from dataclasses import asdict
+from datetime import timedelta, timezone
+from unittest.mock import Mock
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from src.controller.shooting_controller import router, get_shooting_service
+from test_routing_service import DESTINATION, NOW, ORIGIN, add_pair, env, search  # noqa: F401
+
+URL = "/api/shooting/plan"
+
+
+def payload(seconds=7200):
+    return dict(origin=asdict(ORIGIN), departure_at_utc=NOW.isoformat(),
+                shooting=dict(**asdict(DESTINATION), body="sun",
+                              datetime_value=(NOW + timedelta(seconds=seconds)).astimezone(
+                                  timezone(timedelta(hours=9))).isoformat()))
+
+
+def row(point=DESTINATION, score=80):
+    return dict(candidate=asdict(point), score=dict(total_score=score))
+
+
+def client(rows, routing=None):
+    app = FastAPI()
+    app.include_router(router)
+    service = Mock()
+    service.search.return_value = dict(results=rows, eligible_count=len(rows))
+    app.dependency_overrides[get_shooting_service] = lambda: service
+    app.state.routing_service = routing
+    return TestClient(app)
+
+
+@pytest.mark.parametrize("patch", [{"max_locations": 11}, {"setup_seconds": -1},
+                                    {"departure_at_utc": "2026-01-01T12:00:00"}])
+def test_invalid_inputs(patch):
+    assert client([]).post(URL, json=payload() | patch).status_code == 422
+
+
+def test_not_enough_setup_time():
+    assert client([]).post(URL, json=payload(299)).status_code == 422
+
+
+def test_no_matches_skip_road_loading():
+    result = client([]).post(URL, json=payload()).json()
+    assert result["results"] == [] and result["checked_locations"] == 0
+
+
+def test_missing_routing():
+    assert client([row()]).post(URL, json=payload()).status_code == 503
+
+
+def test_deadline_and_reuse(env):
+    add_pair(env[1])
+    routing = env[-1]
+    best = search(routing).best_route
+    seconds = best.estimated_duration_seconds + 300
+    spy = Mock(wraps=routing)
+    http = client([row(), row(score=70), row(ORIGIN, 60)], spy)
+    result = http.post(URL, json=payload(seconds) | {"max_locations": 1}).json()
+    assert result["truncated"] and result["checked_locations"] == 1
+    assert spy.search.call_count == 1
+    first, second = result["results"]
+    assert first["slack_seconds"] == 0
+    assert first["route"]["mode"] == best.mode.value
+    assert first["route"]["estimated_arrival_at_utc"] == result["arrival_deadline_utc"]
+    assert second["shooting"]["score"]["total_score"] == 70
+    late = http.post(URL, json=payload(seconds - 1) | {"max_locations": 1}).json()
+    assert late["too_late"] == 1 and not late["results"]
+
+
+def test_no_route():
+    routing = Mock()
+    routing.search.return_value.best_route = None
+    result = client([row()], routing).post(URL, json=payload()).json()
+    assert result["no_route"] == 1 and result["too_late"] == 0
+
+
+def test_static_segments_are_local_to_one_plan():
+    from src.service.routing_service import RoutingService, reuse_plan_routes
+    from src.algorithm.routing.routing_trees import current_tree, reuse_trees
+
+    network = Mock()
+    route = RoutingService._try_route
+    with pytest.raises(RuntimeError), reuse_plan_routes():
+        tree = current_tree.get()
+        with reuse_trees():
+            assert current_tree.get() is tree
+            route(network, ORIGIN, DESTINATION)
+        route(network, ORIGIN, DESTINATION)
+        assert network.route.call_count == 1
+        route(network, DESTINATION, ORIGIN)
+        assert network.route.call_count == 2
+        raise RuntimeError("abort")
+    assert current_tree.get() is None
+    with reuse_plan_routes():
+        route(network, ORIGIN, DESTINATION)
+    assert network.route.call_count == 3
+
+
+def test_unavailable_segments_do_not_leak_between_plans():
+    from src.algorithm.routing.road_network import RouteNotFoundError
+    from src.service.routing_service import RoutingService, reuse_plan_routes
+
+    network = Mock()
+    network.route.side_effect = [RouteNotFoundError(), "available"]
+    with reuse_plan_routes():
+        for _ in range(2):
+            assert RoutingService._try_route(network, ORIGIN, DESTINATION) is None
+    with reuse_plan_routes():
+        assert RoutingService._try_route(network, ORIGIN, DESTINATION) == "available"

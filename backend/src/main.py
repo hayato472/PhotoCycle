@@ -12,6 +12,7 @@ from src.repository.geoid_repository import GeoidRepository
 from src.repository.dem_repository import DEMRepository
 from src.repository.candidate_repository import CandidateRepository
 from src.client.gbfs_client import GBFSClient
+from src.controller.routing_controller import configure_routing, router as routing_router
 from src.controller.bikeshare_controller import router as bikeshare_router
 from src.repository.bikeshare_repository import BikeShareRepository
 from src.service.bikeshare_service import BikeShareService
@@ -357,6 +358,8 @@ async def lifespan(app: FastAPI):
             "PhotoCycle backend initialization completed"
         )
 
+        data_dir = getattr(settings, "resolved_data_dir", None)
+        configure_routing(app, data_dir / "processed/routing" if data_dir else None)
         yield
 
     except Exception:
@@ -368,6 +371,7 @@ async def lifespan(app: FastAPI):
         raise
 
     finally:
+        app.state.routing_service = None
         app.state.bikeshare_service = None
         if gbfs_client is not None:
             gbfs_client.close()
@@ -413,6 +417,7 @@ app.include_router(elevation_router)
 app.include_router(candidate_router)
 app.include_router(weather_router)
 app.include_router(bikeshare_router)
+app.include_router(routing_router)
 app.include_router(shooting_router)
 
 

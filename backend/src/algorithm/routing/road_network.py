@@ -7,15 +7,19 @@ from numbers import Real
 import networkx as nx
 import numpy as np
 from pyproj import CRS
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
 from src.algorithm.bikeshare.coordinates import (
     geographic_to_ecef, geographic_to_ecef_batch, geodesic_distances,
 )
+from src.algorithm.routing.routing_trees import current_tree
 from src.model.routing import GeoPoint, RoadRoute, TravelMode
 
 WALK_SPEED_MPS = 4.8 / 3.6
 BIKE_SPEED_MPS = 15.0 / 3.6
+LOCAL_SEARCH_LIMIT = 128
 MAX_SNAP_DISTANCE_M = 100.0
 
 
@@ -85,6 +89,14 @@ class RoadNetwork:
             if previous is None or length < previous["length"]:
                 network.add_edge(u, v, length=float(length))
         self._graph = nx.freeze(network)
+        self._index = {node: i for i, node in enumerate(self._nodes)}
+        self._speed = WALK_SPEED_MPS if self.mode == TravelMode.WALK else BIKE_SPEED_MPS
+        # Keep explicit zero-length edges. Use seconds for both roads and access.
+        self._seconds = csr_matrix(nx.to_scipy_sparse_array(
+            network, nodelist=self._nodes, weight="length", dtype=float, format="csr"
+        ))
+        self._seconds.data /= self._speed
+
 
     @property
     def node_count(self):
@@ -118,7 +130,7 @@ class RoadNetwork:
     def _snap(self, point: GeoPoint):
         return self._snap_candidates(point)[0]
 
-    def _alternative_route(self, origins, destinations, speed):
+    def _alternative_route(self, origins, destinations):
         """Directed multi-source Dijkstra with connector costs."""
 
         sequence = count()
@@ -143,6 +155,7 @@ class RoadNetwork:
         best_cost = math.inf
         best_target = None
 
+        settled = 0
         while queue:
 
             cost, _, node = heappop(queue)
@@ -152,6 +165,11 @@ class RoadNetwork:
 
             if cost >= best_cost:
                 break
+
+            # Restart only if the local search could not prove optimality.
+            if settled >= LOCAL_SEARCH_LIMIT:
+                return self._csr_route(origins, destinations)
+            settled += 1
 
             if node in target_distances:
 
@@ -166,7 +184,7 @@ class RoadNetwork:
 
             for neighbor, edge in self._graph[node].items():
 
-                next_cost = cost + edge["length"] / speed
+                next_cost = cost + edge["length"] / self._speed
 
                 if next_cost < distances.get(neighbor, math.inf):
 
@@ -202,6 +220,56 @@ class RoadNetwork:
             target_distances[path[-1]],
         )
 
+    def _csr_route(self, origins, destinations):
+        """Append a request-local virtual source with weighted walking edges."""
+        roads = self._seconds
+        source = len(self._nodes)
+        columns = [self._index[node] for node, _ in origins]
+        costs = [distance / WALK_SPEED_MPS for _, distance in origins]
+        augmented = csr_matrix((
+            np.append(roads.data, costs),
+            np.append(roads.indices, columns),
+            np.append(roads.indptr, roads.nnz + len(columns)),
+        ), shape=(source + 1, source + 1))
+        distances, previous = dijkstra(
+            augmented, directed=True, indices=source, return_predecessors=True
+        )
+
+        best = math.inf
+        target = None
+        for node, snap in destinations:
+            idx = self._index[node]
+            total = distances[idx] + snap / WALK_SPEED_MPS
+            if total < best:
+                best, target, destination_snap = total, idx, snap
+        if target is None:
+            raise RouteNotFoundError("No connected road route")
+
+        path = []
+        while target != source:
+            path.append(self._nodes[target])
+            target = int(previous[target])
+        path.reverse()
+        length = sum(self._graph[u][v]["length"] for u, v in zip(path, path[1:]))
+        return length, path, dict(origins)[path[0]], destination_snap
+
+    def _nearest_route(self, source, target):
+        tree = current_tree.get()
+        if tree is None:
+            return nx.bidirectional_dijkstra(self._graph, source, target, weight="length")
+        start = self._index[source]
+        node = self._index[target]
+        distances, previous = tree(self, start)
+        if not math.isfinite(distances[node]):
+            raise nx.NetworkXNoPath
+        path = [target]
+        while node != start:
+            node = int(previous[node])
+            path.append(self._nodes[node])
+        path.reverse()
+        length = sum(self._graph[u][v]["length"] for u, v in zip(path, path[1:]))
+        return length, path
+
     def route(
         self,
         origin: GeoPoint,
@@ -214,22 +282,13 @@ class RoadNetwork:
         source, origin_snap = origins[0]
         target, destination_snap = destinations[0]
 
-        speed = (
-            WALK_SPEED_MPS
-            if self.mode == TravelMode.WALK
-            else BIKE_SPEED_MPS
-        )
+        speed = self._speed
 
         strategy = "nearest"
 
         try:
 
-            length, path = nx.bidirectional_dijkstra(
-                self._graph,
-                source,
-                target,
-                weight="length",
-            )
+            length, path = self._nearest_route(source, target)
 
         except nx.NetworkXNoPath:
 
@@ -241,7 +300,6 @@ class RoadNetwork:
             ) = self._alternative_route(
                 origins,
                 destinations,
-                speed,
             )
 
             strategy = "alternative"

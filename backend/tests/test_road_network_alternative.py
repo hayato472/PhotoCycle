@@ -255,3 +255,90 @@ def test_concurrent_alternative_routes():
 
     assert results[0].snap_strategy == "alternative"
     assert all(result == results[0] for result in results)
+
+
+@pytest.mark.parametrize("mode", list(TravelMode))
+def test_zero_length_access_and_road_edges(mode):
+    graph = make_graph()
+    graph.add_edge(0, 1, length=0)
+    graph.add_edge(1, 2, length=0)
+    network = make_network(graph, mode)
+    assert network._csr_route(((0, 0), (1, 5)), ((2, 0),)) == (
+        0, [0, 1, 2], 0, 0
+    )
+    with pytest.raises(RouteNotFoundError):
+        network._csr_route(((2, 0),), ((0, 0),))
+
+
+def test_large_search_switches_to_csr(monkeypatch):
+    from src.algorithm.routing import road_network
+
+    graph = make_graph()
+    graph.add_edge(0, 0, length=1)
+    graph.add_edge(1, 2, length=300)
+    network = make_network(graph)
+    expected = network.route(A, C)
+    monkeypatch.setattr(road_network, "LOCAL_SEARCH_LIMIT", 0)
+    assert network.route(A, C) == expected
+
+
+@pytest.mark.parametrize("limit", [0, 32, 64, 128, 256])
+def test_csr_threshold_preserves_weighted_route(monkeypatch, limit):
+    from src.algorithm.routing import road_network
+
+    graph = make_graph()
+    for node in range(5, 305):
+        graph.add_node(node, x=B.longitude, y=B.latitude)
+    chain = [1, *range(5, 305), 2]
+    for u, v in zip(chain, chain[1:]):
+        graph.add_edge(u, v, length=1)
+    graph.add_edge(0, 1, length=200)
+    network = make_network(graph, TravelMode.BIKE)
+    monkeypatch.setattr(road_network, "LOCAL_SEARCH_LIMIT", limit)
+    origins = ((0, 0.0), (1, 10.0))
+    destinations = ((2, 0.0), (304, 5.0))
+    assert network._alternative_route(origins, destinations) == (301, chain, 10.0, 0.0)
+    with pytest.raises(RouteNotFoundError):
+        network._alternative_route(((2, 0.0),), origins)
+
+
+def test_scoped_tree_reuse_and_cleanup():
+    from src.algorithm.routing.routing_trees import current_tree, reuse_trees
+
+    graph = make_graph()
+    graph.add_edge(0, 1, length=0)
+    graph.add_edge(1, 2, length=20)
+    graph.add_edge(0, 2, length=50)
+    bike = make_network(graph)
+    walk = make_network(graph, TravelMode.WALK)
+    assert current_tree.get() is None
+    with pytest.raises(nx.NetworkXNoPath), reuse_trees():
+        tree = current_tree.get()
+        assert bike._nearest_route(0, 1) == (0, [0, 1])
+        assert bike._nearest_route(0, 2) == (20, [0, 1, 2])
+        assert walk._nearest_route(0, 2) == (20, [0, 1, 2])
+        assert tree.cache_info().hits == 1
+        assert tree.cache_info().currsize == 2
+        bike._nearest_route(2, 0)
+    assert current_tree.get() is None
+    assert tree.cache_info().currsize == 0
+
+
+def test_parallel_tree_scopes_are_independent():
+    from src.algorithm.routing.routing_trees import current_tree, reuse_trees
+
+    graph = make_graph()
+    graph.add_edge(0, 2, length=300)
+    network = make_network(graph)
+    expected = network.route(A, C)
+
+    def search(_):
+        with reuse_trees():
+            assert network.route(A, C) == expected
+            tree = current_tree.get()
+            assert tree.cache_info().misses == 1
+        assert current_tree.get() is None
+        return tree
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert len(set(pool.map(search, range(16)))) == 16

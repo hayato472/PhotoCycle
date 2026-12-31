@@ -1,0 +1,205 @@
+diff --git a/backend/src/algorithm/routing/road_network.py b/backend/src/algorithm/routing/road_network.py
+index 51eadbb..b5b57e2 100644
+--- a/backend/src/algorithm/routing/road_network.py
++++ b/backend/src/algorithm/routing/road_network.py
+@@ -7,6 +7,8 @@ from numbers import Real
+ import networkx as nx
+ import numpy as np
+ from pyproj import CRS
++from scipy.sparse import csr_matrix
++from scipy.sparse.csgraph import dijkstra
+ from scipy.spatial import cKDTree
+ 
+ from src.algorithm.bikeshare.coordinates import (
+@@ -16,6 +18,7 @@ from src.model.routing import GeoPoint, RoadRoute, TravelMode
+ 
+ WALK_SPEED_MPS = 4.8 / 3.6
+ BIKE_SPEED_MPS = 15.0 / 3.6
++LOCAL_SEARCH_LIMIT = 128
+ MAX_SNAP_DISTANCE_M = 100.0
+ 
+ 
+@@ -85,6 +88,14 @@ class RoadNetwork:
+             if previous is None or length < previous["length"]:
+                 network.add_edge(u, v, length=float(length))
+         self._graph = nx.freeze(network)
++        self._index = {node: i for i, node in enumerate(self._nodes)}
++        self._speed = WALK_SPEED_MPS if self.mode == TravelMode.WALK else BIKE_SPEED_MPS
++        # Keep explicit zero-length edges. Use seconds for both roads and access.
++        self._seconds = csr_matrix(nx.to_scipy_sparse_array(
++            network, nodelist=self._nodes, weight="length", dtype=float, format="csr"
++        ))
++        self._seconds.data /= self._speed
++
+ 
+     @property
+     def node_count(self):
+@@ -118,7 +129,7 @@ class RoadNetwork:
+     def _snap(self, point: GeoPoint):
+         return self._snap_candidates(point)[0]
+ 
+-    def _alternative_route(self, origins, destinations, speed):
++    def _alternative_route(self, origins, destinations):
+         """Directed multi-source Dijkstra with connector costs."""
+ 
+         sequence = count()
+@@ -143,6 +154,7 @@ class RoadNetwork:
+         best_cost = math.inf
+         best_target = None
+ 
++        settled = 0
+         while queue:
+ 
+             cost, _, node = heappop(queue)
+@@ -153,6 +165,11 @@ class RoadNetwork:
+             if cost >= best_cost:
+                 break
+ 
++            # Restart only if the local search could not prove optimality.
++            if settled >= LOCAL_SEARCH_LIMIT:
++                return self._csr_route(origins, destinations)
++            settled += 1
++
+             if node in target_distances:
+ 
+                 total = (
+@@ -166,7 +183,7 @@ class RoadNetwork:
+ 
+             for neighbor, edge in self._graph[node].items():
+ 
+-                next_cost = cost + edge["length"] / speed
++                next_cost = cost + edge["length"] / self._speed
+ 
+                 if next_cost < distances.get(neighbor, math.inf):
+ 
+@@ -202,6 +219,39 @@ class RoadNetwork:
+             target_distances[path[-1]],
+         )
+ 
++    def _csr_route(self, origins, destinations):
++        """Append a request-local virtual source with weighted walking edges."""
++        roads = self._seconds
++        source = len(self._nodes)
++        columns = [self._index[node] for node, _ in origins]
++        costs = [distance / WALK_SPEED_MPS for _, distance in origins]
++        augmented = csr_matrix((
++            np.append(roads.data, costs),
++            np.append(roads.indices, columns),
++            np.append(roads.indptr, roads.nnz + len(columns)),
++        ), shape=(source + 1, source + 1))
++        distances, previous = dijkstra(
++            augmented, directed=True, indices=source, return_predecessors=True
++        )
++
++        best = math.inf
++        target = None
++        for node, snap in destinations:
++            idx = self._index[node]
++            total = distances[idx] + snap / WALK_SPEED_MPS
++            if total < best:
++                best, target, destination_snap = total, idx, snap
++        if target is None:
++            raise RouteNotFoundError("No connected road route")
++
++        path = []
++        while target != source:
++            path.append(self._nodes[target])
++            target = int(previous[target])
++        path.reverse()
++        length = sum(self._graph[u][v]["length"] for u, v in zip(path, path[1:]))
++        return length, path, dict(origins)[path[0]], destination_snap
++
+     def route(
+         self,
+         origin: GeoPoint,
+@@ -214,11 +264,7 @@ class RoadNetwork:
+         source, origin_snap = origins[0]
+         target, destination_snap = destinations[0]
+ 
+-        speed = (
+-            WALK_SPEED_MPS
+-            if self.mode == TravelMode.WALK
+-            else BIKE_SPEED_MPS
+-        )
++        speed = self._speed
+ 
+         strategy = "nearest"
+ 
+@@ -241,7 +287,6 @@ class RoadNetwork:
+             ) = self._alternative_route(
+                 origins,
+                 destinations,
+-                speed,
+             )
+ 
+             strategy = "alternative"
+diff --git a/backend/tests/test_road_network_alternative.py b/backend/tests/test_road_network_alternative.py
+index 34c1b2a..754ac21 100644
+--- a/backend/tests/test_road_network_alternative.py
++++ b/backend/tests/test_road_network_alternative.py
+@@ -255,3 +255,28 @@ def test_concurrent_alternative_routes():
+ 
+     assert results[0].snap_strategy == "alternative"
+     assert all(result == results[0] for result in results)
++
++
++@pytest.mark.parametrize("mode", list(TravelMode))
++def test_zero_length_access_and_road_edges(mode):
++    graph = make_graph()
++    graph.add_edge(0, 1, length=0)
++    graph.add_edge(1, 2, length=0)
++    network = make_network(graph, mode)
++    assert network._csr_route(((0, 0), (1, 5)), ((2, 0),)) == (
++        0, [0, 1, 2], 0, 0
++    )
++    with pytest.raises(RouteNotFoundError):
++        network._csr_route(((2, 0),), ((0, 0),))
++
++
++def test_large_search_switches_to_csr(monkeypatch):
++    from src.algorithm.routing import road_network
++
++    graph = make_graph()
++    graph.add_edge(0, 0, length=1)
++    graph.add_edge(1, 2, length=300)
++    network = make_network(graph)
++    expected = network.route(A, C)
++    monkeypatch.setattr(road_network, "LOCAL_SEARCH_LIMIT", 0)
++    assert network.route(A, C) == expected
+diff --git a/docs/routing_csr.md b/docs/routing_csr.md
+new file mode 100644
+index 0000000..2a14fe6
+--- /dev/null
++++ b/docs/routing_csr.md
+@@ -0,0 +1,31 @@
++# Alternative road routing
++
++Nearest-pair routing still uses bidirectional Dijkstra. If that pair is
++disconnected, settle up to 128 nodes locally. If the optimum is still
++unknown, restart from all eligible origins using SciPy directed Dijkstra.
++The threshold is provisional. A request-local virtual source charges walking
++time to each origin. Add destination walking time before selecting the minimum.
++Equal-cost paths may differ. The CSR matrix stores seconds for the selected
++mode and retains explicit zero edges. Each restart copies the matrix buffers
++and searches the reachable graph. Concurrent requests increase peak memory.
++
++## Synthetic check
++
++Python 3.12, NetworkX 3.7. Row-major 100 by 100 grid, bidirectional
++10 m orthogonal edges, walking, origin nodes 0 and 1 with 0 and 15 m
++access, destination access 0. One warmup and 50 timed calls to the
++alternative solver per case, excluding construction, snapping and nearest
++search. Peak traced allocation in a separate call excludes resident graph
++and CSR storage and is not process RSS.
++
++| Destination | Solver | Mean ms | Median ms | P95 ms | Peak bytes |
++|---|---|---:|---:|---:|---:|
++| 101 | Original | 0.0118 | 0.0099 | 0.0184 | 5637 |
++| 101 | Hybrid | 0.0349 | 0.0098 | 0.0257 | 5144 |
++| 9999 | Original | 52.657 | 50.840 | 64.292 | 870592 |
++| 9999 | Hybrid | 3.380 | 3.263 | 6.179 | 924612 |
++
++Both returned 20 m and 1980 m respectively. Validate the threshold,
++startup cost, RSS and end-to-end latency on the real routing dataset
++before deployment. Run from backend with python -m pytest -q
++tests/test_road_network.py tests/test_road_network_alternative.py.
