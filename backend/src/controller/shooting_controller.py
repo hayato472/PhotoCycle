@@ -1,3 +1,4 @@
+from src.service.shooting_diversity import rerank
 from fastapi import (
     APIRouter,
     Depends,
@@ -5,6 +6,10 @@ from fastapi import (
     Request,
 )
 
+from src.controller.routing_controller import get_service as get_routing_service
+from src.dto.shooting_plan_dto import PlanQuery, PlanResponse
+from src.service.bikeshare_service import BikeShareUnavailableError
+from src.service.shooting_plan_service import build_plan
 from src.dto.shooting_dto import (
     ShootingEvaluateRequest,
     ShootingSearchRequest,
@@ -189,3 +194,20 @@ def find_windows(
             status_code=422,
             detail=str(exc),
         ) from exc
+
+
+@router.post("/plan", response_model=PlanResponse)
+def plan(request: Request, payload: PlanQuery,
+         service: ShootingSearchService = Depends(get_shooting_service)):
+    """Return ranked shots reachable by the setup deadline."""
+    try:
+        ranked = service.search(**_shooting_parameters(request, payload.shooting))
+        ranked["results"] = rerank(ranked["results"], len(ranked["results"]))
+        routing = get_routing_service(request.app.state) if ranked["results"] else None
+        return build_plan(payload, ranked, routing)
+    except BikeShareUnavailableError as exc:
+        raise HTTPException(503, "Station information unavailable") from exc
+    except OverflowError as exc:
+        raise HTTPException(422, "Time outside supported range") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

@@ -39,6 +39,12 @@ class CompositionResult:
     camera_altitude_deg: float
 
     approximate: bool = True
+    frame_width_deg: float = 0.0
+    frame_height_deg: float = 0.0
+    landmark_heading_delta_deg: float = 0.0
+    landmark_pitch_deg: float = 0.0
+    landmark_width_deg: float = 0.0
+    landmark_height_deg: float = 0.0
 
 
 def evaluate_composition(
@@ -210,4 +216,14 @@ def evaluate_composition(
         angular_diameter_deg=angular_diameter_deg,
         camera_grid_azimuth_deg=camera_azimuth,
         camera_altitude_deg=camera_altitude,
+        frame_width_deg=float(frame_max_azimuth - frame_min_azimuth),
+        frame_height_deg=float(frame_max_altitude - frame_min_altitude),
+        # Relative offsets remain valid after grid-to-true north correction.
+        landmark_heading_delta_deg=float((
+            bounds.min_azimuth_offset_deg + bounds.max_azimuth_offset_deg
+            - frame_min_azimuth - frame_max_azimuth
+        ) / 2),
+        landmark_pitch_deg=float((bounds.min_altitude_deg + bounds.max_altitude_deg) / 2),
+        landmark_width_deg=float(bounds.width_deg),
+        landmark_height_deg=float(bounds.height_deg),
     )

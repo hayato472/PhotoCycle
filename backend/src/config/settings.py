@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     odpt_api_key: str = ""
 
     mapbox_access_token: str = ""
+    cors_allowed_origins: str = ""
 
     weather_api_base_url: str = (
         "https://api.open-meteo.com/v1"
@@ -148,7 +149,13 @@ class Settings(BaseSettings):
     @property
     def cosmo_clock_metadata_path(self) -> Path:
         return self.resolved_data_dir / "metadata" / "cosmo_clock_21.json"
-
+    @property
+    def resolved_cors_origins(self) -> list[str]:
+        return list(dict.fromkeys(
+            origin.strip().rstrip("/")
+            for origin in self.cors_allowed_origins.split(",")
+            if origin.strip()
+        ))
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

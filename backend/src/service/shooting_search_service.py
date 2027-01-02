@@ -1,5 +1,7 @@
+from src.service.shooting_diversity import rerank
 from dataclasses import asdict
 from datetime import datetime
+from hashlib import sha256
 from time import perf_counter
 
 import numpy as np
@@ -106,6 +108,7 @@ class ShootingSearchService:
             city_engine=city_engine,
             landmarks=landmarks,
         )
+        self._bounds_cache = BoundedLRUCache(8192)
         self._celestial_visibility_cache = BoundedLRUCache(
             self.CELESTIAL_VISIBILITY_CACHE_SIZE
         )
@@ -269,18 +272,32 @@ class ShootingSearchService:
             position.azimuth_deg,
         )
 
+    @staticmethod
+    def _geometry_key(vertices):
+        # Fingerprint once per landmark, including in-place mesh updates.
+        array = np.ascontiguousarray(vertices)
+        return array.shape, array.dtype.str, sha256(array).digest()
+
+    def _angular_bounds(self, origin, vertices, geometry_key):
+        if geometry_key is None:
+            return calculate_angular_bounds(observer=origin, vertices=vertices)
+
+        key = (geometry_key, origin.shape, origin.dtype.str, origin.tobytes())
+        found, bounds, generation = self._bounds_cache.get_with_generation(key)
+        if not found:
+            bounds = calculate_angular_bounds(observer=origin, vertices=vertices)
+            self._bounds_cache.put_if_generation(key, bounds, generation)
+        return bounds
+
     def _get_composition(
         self,
         origin,
         landmark,
         position,
         grid_azimuth,
+        geometry_key=None,
     ):
-
-        bounds = calculate_angular_bounds(
-            observer=origin,
-            vertices=landmark.vertices,
-        )
+        bounds = self._angular_bounds(origin, landmark.vertices, geometry_key)
 
         return evaluate_composition(
             bounds=bounds,
@@ -917,7 +934,11 @@ class ShootingSearchService:
 
                     composition_start = perf_counter()
 
-                    for index in np.flatnonzero(mask):
+                    indices = np.flatnonzero(mask)
+                    geometry_key = None
+                    if indices.size and search_mode == "optimized":
+                        geometry_key = self._geometry_key(landmark.vertices)
+                    for index in indices:
 
                         item = nearby[index]
                         origin = origins[index]
@@ -927,6 +948,7 @@ class ShootingSearchService:
                             landmark,
                             reference_position,
                             grid_azimuths[index],
+                            geometry_key=geometry_key,
                         )
 
                         if composition.score < 0.08:
@@ -1058,7 +1080,9 @@ class ShootingSearchService:
                 result["landmark"]["landmark_id"],
             )
         )
-        selected_results = results[:limit]
+        selected_results = rerank(results, limit)
+        # Keep the documented score-descending response order after diversity selection.
+        selected_results.sort(key=lambda r: (-r["score"]["total_score"], r["distance_m"], r["candidate"]["candidate_id"], r["landmark"]["landmark_id"]))
 
         framing_elapsed_ms = 0.0
         framing_attempted_count = 0
@@ -1280,6 +1304,7 @@ class ShootingSearchService:
     def clear_visibility_caches(self):
         """可視性キャッシュと統計情報を初期化する。"""
 
+        self._bounds_cache.clear(reset_statistics=True)
         self._celestial_visibility_cache.clear(
             reset_statistics=True
         )
