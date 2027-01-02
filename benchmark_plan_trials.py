@@ -45,11 +45,12 @@ class Diagnostic:
     """Instrument only a serial benchmark process. A zero-size LRU still calls the same function."""
     def __init__(self, mode, stack):
         self.trace = []
+        self.alternative_capacity = 10 if mode == "T32F10" else 0
         self.sources = set()
         self.stats = Counter()
         for mod, name, size in [(routes, "segment", 0 if mode in ("B", "D") else 256),
                                 (trees, "tree", 0 if mode in ("C", "D") else
-                                 int(mode[1:]) if mode.startswith("T") else 8)]:
+                                 int(mode[1:].split("F")[0]) if mode.startswith("T") else 8)]:
             stack.enter_context(patch.object(mod, "lru_cache", self.factory(name, size)))
         for mod, name, label in [(trees, "dijkstra", "nearest"), (roads, "dijkstra", "fallback"),
                                  (roads.RoadNetwork, "_alternative_route", "local")]:
@@ -78,6 +79,9 @@ class Diagnostic:
 
     def factory(self, name, size):
         def decorate(fn):
+            # Preserve the original controls when profiling the newer code.
+            if name == "tree" and fn.__name__ == "alternative":
+                return self.factory("alternative", self.alternative_capacity)(0)(fn)
             cached = lru_cache(maxsize=size)(fn)
 
             @wraps(fn)
@@ -144,7 +148,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--cases", nargs="+", default=["regular"])
-    parser.add_argument("--cache", choices=["A", "B", "C", "D", "T16", "T32"])
+    parser.add_argument("--cache", choices=["A", "B", "C", "D", "T16", "T32", "T32F10"])
     parser.add_argument("--mmr", nargs=2, type=float)
     parser.add_argument("--warm", type=int, default=5)
     run(parser.parse_args())

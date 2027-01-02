@@ -342,3 +342,34 @@ def test_parallel_tree_scopes_are_independent():
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert len(set(pool.map(search, range(16)))) == 16
+
+
+def test_weighted_tree_reuse_respects_connectors_targets_and_scope():
+    from src.algorithm.routing.routing_trees import current_alternative_tree, reuse_trees
+    from src.service.routing_service import reuse_plan_routes
+
+    graph = make_graph()
+    graph.add_edge(0, 2, length=10)
+    graph.add_edge(1, 2, length=10)
+    bike = make_network(graph, TravelMode.BIKE)
+    walk = make_network(graph, TravelMode.WALK)
+    origins = ((0, 0.0), (1, 10.0))
+    end = ((2, 3.0),)
+    with reuse_trees():
+        assert current_alternative_tree.get() is None
+    expected = bike._csr_route(origins, end)
+    with pytest.raises(RouteNotFoundError), reuse_plan_routes():
+        cache = current_alternative_tree.get()
+        assert bike._csr_route(origins, end) == expected
+        assert bike._csr_route(origins, ((1, 2.0),)) == (0, [1], 10, 2)
+        assert cache.cache_info().hits == 1
+        assert bike._csr_route(((0, 20.0), (1, 0.0)), end)[1] == [1, 2]
+        assert bike._csr_route(tuple(reversed(origins)), end) == expected
+        assert walk._csr_route(origins, end)[1] == [0, 2]
+        assert cache.cache_info().misses == 4
+        for offset in range(12):
+            bike._csr_route(((0, float(offset)),), end)
+        assert cache.cache_info().currsize == 10
+        bike._csr_route(((2, 0),), ((0, 0),))
+    assert current_alternative_tree.get() is None
+    assert cache.cache_info().currsize == 0

@@ -14,7 +14,7 @@ from scipy.spatial import cKDTree
 from src.algorithm.bikeshare.coordinates import (
     geographic_to_ecef, geographic_to_ecef_batch, geodesic_distances,
 )
-from src.algorithm.routing.routing_trees import current_tree
+from src.algorithm.routing.routing_trees import current_alternative_tree, current_tree
 from src.model.routing import GeoPoint, RoadRoute, TravelMode
 
 WALK_SPEED_MPS = 4.8 / 3.6
@@ -235,7 +235,7 @@ class RoadNetwork:
             target_distances[path[-1]],
         )
 
-    def _csr_route(self, origins, destinations):
+    def _csr_tree(self, origins):
         """Append a request-local virtual source with weighted walking edges."""
         roads = self._seconds
         source = len(self._nodes)
@@ -246,10 +246,20 @@ class RoadNetwork:
             np.append(roads.indices, columns),
             np.append(roads.indptr, roads.nnz + len(columns)),
         ), shape=(source + 1, source + 1))
-        distances, previous = dijkstra(
+        return dijkstra(
             augmented, directed=True, indices=source, return_predecessors=True
         )
 
+
+    def _csr_route(self, origins, destinations):
+        # Keep the origin order and exact access costs, including tied nodes.
+        # Target costs and path reconstruction still belong to each request.
+        tree = current_alternative_tree.get()
+        source = len(self._nodes)
+        if tree is None:
+            distances, previous = self._csr_tree(origins)
+        else:
+            distances, previous = tree(self, tuple(origins))
         best = math.inf
         target = None
         for node, snap in destinations:
