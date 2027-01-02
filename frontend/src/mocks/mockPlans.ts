@@ -1,3 +1,4 @@
+import type { previewFrames } from "../utils/previewFrame";
 
 
 export type Composition = "指定なし" | "真上" | "間" | "背後" | "横";
@@ -6,6 +7,9 @@ export type Stop = {
   id: string;
   name: string;
   composition: Composition;
+  preview?: ReturnType<typeof previewFrames>;
+  modelLod?: number | null;
+  modelSource?: string;
   longitude: number;
   latitude: number;
   arrivalOffset: number;
@@ -28,6 +32,8 @@ export type Plan = {
   transport: string;
   stops: Stop[];
   legs: Leg[];
+  coverage?: string;
+  terrainChecked?: boolean;
   paths?: { bike: boolean; points: [number, number][] }[];
   body?: "sun" | "moon";
   score?: number;

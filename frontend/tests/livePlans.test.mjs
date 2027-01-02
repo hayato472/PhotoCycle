@@ -66,6 +66,7 @@ test('owner preview on port 8003 with real Yokohama data', {
   assert.ok(plans.length);
   for (const plan of plans) {
     assert.ok(Number.isFinite(plan.score));
+    assert.ok(plan.stops[0].preview?.full.width > 0, "Restart the updated backend and search again");
     assert.ok(plan.paths.length && plan.paths.every(s=>s.points.every(p=>p.every(Number.isFinite))));
     assert.ok(plan.stops.every(s=>Number.isFinite(s.latitude) && Number.isFinite(s.longitude)));
     console.log(plan.title,plan.transport,plan.arrival,plan.distance,'m');

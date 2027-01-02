@@ -1,3 +1,5 @@
+import { coverageText } from "../utils/skyCoverage.ts";
+import { previewFrames } from "../utils/previewFrame.ts";
 import type { Plan } from "../mocks/mockPlans";
 
 type Point = { latitude: number; longitude: number };
@@ -19,7 +21,11 @@ type Route = {
   segments: { mode: string; origin: Point; destination: Point; network_path: Point[] }[];
 };
 type Result = {
-  shooting: { candidate: Point; landmark: { name: string }; score: { total_score: number } };
+  shooting: { candidate: Point; landmark: { name: string; lod?: number | null; geometry_source?: string };
+    celestial_visibility?: Parameters<typeof coverageText>[0];
+    terrain_checked?: boolean;
+    camera?: Parameters<typeof previewFrames>[0];
+    composition?: Parameters<typeof previewFrames>[1]; score: { total_score: number } };
   route: Route;
   partial: boolean;
 };
@@ -98,9 +104,13 @@ export async function searchPlans(q: Query, signal: AbortSignal) {
       plans.push({
         id, body, score, title: name + " ・ " + (body === "sun" ? "太陽" : "月"),
         description, distance, arrival, stations,
+        coverage: coverageText(shooting.celestial_visibility),
+        terrainChecked: shooting.terrain_checked === true,
         transport: bike ? "徒歩＋シェアサイクル" : "徒歩",
         duration: Math.ceil(route.estimated_duration_seconds / 60),
         stops: [{ id, name, latitude: c.latitude, longitude: c.longitude, arrivalOffset: offset,
+          preview: previewFrames(shooting.camera, shooting.composition),
+          modelLod: shooting.landmark.lod, modelSource: shooting.landmark.geometry_source,
           composition: "指定なし", shootingMinutes: 0, reason: description }],
         legs: [], paths: route.segments.map(s => ({
           bike: s.mode === "bike",

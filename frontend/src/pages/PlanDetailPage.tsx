@@ -175,6 +175,15 @@ function PlanDetailContent() {
 
         </section>
 
+        <section className="plan-detail-overview">
+          <h2>{plan.body === "moon" ? "月" : "太陽"}の見え方</h2>
+          <p className="plan-detail-transport">{plan.coverage ?? "遮蔽の判定結果を取得できませんでした。"}</p>
+          {plan.coverage && <p className="plan-detail-note">
+            天体の円盤上で調べた点の割合です。{plan.terrainChecked ? "地形を考慮。" : "地形は未判定。"}
+            雲や樹木は含みません。配信中の3Dモデルと判定用の建物形状が異なる場合があります。
+          </p>}
+        </section>
+
         {/* 撮影ルート */}
 
         <section className="plan-detail-map-section">
@@ -358,7 +367,7 @@ function PlanDetailContent() {
                           <div className="schedule-detail-cell">
                             <span>都市モデル</span>
 
-                            <strong>PLATEAU</strong>
+                            <strong>{stop.modelLod ? "判定 LOD" + stop.modelLod : stop.modelSource ?? "未確認"}</strong>
                           </div>
 
                         </div>

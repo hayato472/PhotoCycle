@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { messages, nextMode, oncePerViewer, profiles } from "../utils/previewRecovery";
+import type { Mode } from "../utils/previewRecovery";
 import * as Cesium from "cesium";
 
-import {
-  lookAtLandmarkTower,
-} from "../utils/landmarkTowerCamera";
+import { fitFrame, loadDistrict } from "../utils/previewFrame";
+import type { Frame } from "../utils/previewFrame";
 
 import {
   createNightBuildingShader,
@@ -18,7 +19,7 @@ import {
   TILESET_CONFIGS,
   TILESET_OPTIONS,
   SCENE_OPTIONS,
-  DEFAULT_LOD,
+  MIB,
 } from "../config/plateau";
 
 import {
@@ -55,7 +56,13 @@ type Props = {
   onCapture?: (imageUrl: string) => void;
 };
 
-export default function ShootingPreview3D({
+export default function ShootingPreview3D(props: Props) {
+  const { stop, shootingDateTime, targetBody } = props;
+  return <PreviewSession key={JSON.stringify([stop.id, stop.latitude, stop.longitude,
+    shootingDateTime, targetBody])} {...props} />;
+}
+
+function PreviewSession({
   stop,
   targetBody = "auto",
   shootingDateTime,
@@ -67,9 +74,16 @@ export default function ShootingPreview3D({
   const onCaptureRef = useRef(onCapture);
 
   const landmarkControlRef = useRef<
-    ((target: "tower" | "original") => void) | null
+    ((target: "target" | "original") => void) | null
   >(null);
 
+  const [mode, setMode] = useState<Mode>("detail");
+  const [notice, setNotice] = useState("");
+  const detail = mode !== "light";
+  const profile = profiles[mode];
+  const [districts, setDistricts] = useState("");
+  const [tileWarning, setTileWarning] = useState(false);
+  const [cropped, setCropped] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [skyWarning, setSkyWarning] = useState("");
@@ -79,7 +93,22 @@ export default function ShootingPreview3D({
   }, [onCapture]);
 
   useEffect(() => {
+    if (error) return;
     let cancelled = false;
+    let removeContextListener: (() => void) | undefined;
+    const fail = oncePerViewer((fault) => {
+      if (cancelled) return;
+      cancelled = true;
+      const next = nextMode(mode, fault);
+      if (next) {
+        setLoading(true);
+        setNotice(messages[fault] + (next === "balanced" ? "。描画負荷を下げて再試行" : "。軽量表示に切替"));
+        setMode(next);
+      } else {
+        setLoading(false);
+        setError(messages[fault] + "。");
+      }
+    });
 
     let viewer: Cesium.Viewer | null = null;
 
@@ -100,6 +129,8 @@ export default function ShootingPreview3D({
       Cesium.Cesium3DTileset[] = [];
 
     const pose = createShootingCameraPose(stop);
+    let observedDisk: Parameters<typeof fitFrame>[2];
+    let automaticFrame: Frame | undefined;
 
     let nightBuildingShader:
       Cesium.CustomShader | undefined;
@@ -170,10 +201,9 @@ export default function ShootingPreview3D({
 
         // 太陽高度に応じて建物の材質補正を準備
         try {
-          nightBuildingShader =
-            createNightBuildingShader(
-              positions.sun.altitude_deg
-            );
+          if (mode === "detail") {
+            nightBuildingShader = createNightBuildingShader(positions.sun.altitude_deg);
+          }
 
           console.info("[Night Building]", {
             enabled: nightBuildingShader !== undefined,
@@ -208,6 +238,7 @@ export default function ShootingPreview3D({
           );
 
         if (target) {
+          observedDisk = target;
           applyCelestialCamera(
             viewer,
             pose,
@@ -280,7 +311,7 @@ export default function ShootingPreview3D({
             viewer,
             loadedTilesets,
             {
-              width: 1920,
+              width: mode === "detail" ? 1440 : 960,
               quality: 0.98,
               timeoutMs: 30000,
               signal: controller.signal,
@@ -314,6 +345,9 @@ export default function ShootingPreview3D({
       if (!containerRef.current) return;
 
       setLoading(true);
+      setTileWarning(false);
+      setCropped(false);
+      setDistricts("");
       setError("");
       setWarning("");
 
@@ -341,16 +375,22 @@ export default function ShootingPreview3D({
               new Cesium.EllipsoidTerrainProvider(),
 
             requestRenderMode: true,
+            showRenderLoopErrors: false,
+            useBrowserRecommendedResolution: true,
+            msaaSamples: 1,
 
             contextOptions: {
               webgl: {
-                preserveDrawingBuffer: true,
+                preserveDrawingBuffer: Boolean(onCaptureRef.current),
               },
             },
           }
         );
 
-        // 描画エラーの監視
+        const canvas = viewer.scene.canvas;
+        const lost = () => fail("context");
+        canvas.addEventListener("webglcontextlost", lost);
+        removeContextListener = () => canvas.removeEventListener("webglcontextlost", lost);
 
         removeRenderError =
           viewer.scene.renderError.addEventListener(
@@ -360,16 +400,13 @@ export default function ShootingPreview3D({
                 err
               );
 
-              if (!cancelled) {
-                setError("3D描画エラーが発生しました。");
-                setLoading(false);
-              }
+              fail("render");
             }
           );
 
         // GPU負荷を一時的に軽減
 
-        viewer.resolutionScale = 1.0;
+        viewer.resolutionScale = profile.scale;
         viewer.scene.msaaSamples = 1;
 
         viewer.scene.postProcessStages.fxaa.enabled =
@@ -419,8 +456,8 @@ export default function ShootingPreview3D({
 
         // 撮影者の楕円体高を取得
 
-        const observerHeight =
-          await getObserverHeight(
+        const observerHeight = stop.preview && Number.isFinite(stop.preview.eye)
+          ? stop.preview.eye : await getObserverHeight(
             pose.latitude,
             pose.longitude,
             SHOOTING_CAMERA.eyeHeightMeters,
@@ -446,7 +483,15 @@ export default function ShootingPreview3D({
 
         // 天体の取得・描画・カメラ設定
 
-        await loadCelestialBodies();
+        const skyTimeout = setTimeout(() => astronomyController.abort(), 12000);
+        try {
+          await loadCelestialBodies();
+          if (!cancelled && astronomyController.signal.aborted) {
+            setWarning("天体データ取得時間超過・参考景観");
+          }
+        } finally {
+          clearTimeout(skyTimeout);
+        }
 
         if (
           cancelled ||
@@ -456,18 +501,45 @@ export default function ShootingPreview3D({
           return;
         }
 
-        // PLATEAU 標準LODを読み込む
+        const framePose = (frame: Frame) => {
+          const canvas = viewer!.scene.canvas;
+          const aspect = canvas.clientWidth / canvas.clientHeight;
+          automaticFrame = frame;
+          const {clipped, ...camera} = fitFrame(frame, aspect,
+            frame === stop.preview?.full ? observedDisk : undefined);
+          Object.assign(pose, camera);
+          setCropped(clipped);
+        };
+        if (stop.preview) framePose(stop.preview.full);
+        applyShootingCamera(viewer, pose);
 
         const results = await Promise.allSettled(
           TILESET_CONFIGS.map(async (config) => {
-            const tileset =
-              await Cesium.Cesium3DTileset.fromUrl(
-                config.urls[DEFAULT_LOD],
-                {
-                  ...TILESET_OPTIONS,
-                  maximumScreenSpaceError: 24,
+            const {tiles: tileset, lod} = await loadDistrict(detail, async level => {
+              if (cancelled) throw new DOMException("Cancelled", "AbortError");
+              let expired = false;
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              const request = Cesium.Cesium3DTileset.fromUrl(config.urls[level], {
+                ...TILESET_OPTIONS,
+                maximumScreenSpaceError: level === 2 ? profile.error : 28,
+                cacheBytes: (level === 2 ? profile.cache : 32) * MIB,
+                maximumCacheOverflowBytes: profile.overflow * MIB,
+              }).then(value => {
+                if (expired || cancelled) {
+                  value.destroy();
+                  throw new DOMException("Cancelled", "AbortError");
                 }
-              );
+                return value;
+              });
+              try {
+                return await Promise.race([request, new Promise<never>((_, reject) => {
+                  timer = setTimeout(() => {
+                    expired = true;
+                    reject(new Error("Tileset timeout"));
+                  }, 12000);
+                })]);
+              } finally { clearTimeout(timer); }
+            });
 
             if (
               cancelled ||
@@ -478,7 +550,7 @@ export default function ShootingPreview3D({
               return;
             }
 
-            loadedTilesets.push(tileset);
+
 
             // 建物のみに夜間補正を適用
             if (nightBuildingShader) {
@@ -487,30 +559,29 @@ export default function ShootingPreview3D({
             }
 
             viewer.scene.primitives.add(tileset);
+            loadedTilesets.push(tileset);
 
             tileset.tileFailed.addEventListener(
               (event) => {
+                if (!cancelled) setTileWarning(true);
                 console.warn(
                   `[PLATEAU] ${config.name}`,
                   event
                 );
               }
             );
+            return lod;
           })
         );
 
-        if (
-          cancelled ||
-          !viewer ||
-          viewer.isDestroyed()
-        ) {
-          return;
-        }
+        if (cancelled || !viewer || viewer.isDestroyed()) return;
+        setDistricts(results.map((r,i) => TILESET_CONFIGS[i].name.slice(3) +
+          (r.status === "fulfilled" && r.value ? " LOD" + r.value : " 欠落")).join(" / "));
 
         if (loadedTilesets.length === 0) {
-          throw new Error(
-            "3D都市モデルを読み込めませんでした。"
-          );
+          console.warn("[PLATEAU] No districts loaded", results);
+          fail("data");
+          return;
         }
 
         if (
@@ -539,14 +610,18 @@ export default function ShootingPreview3D({
             return;
           }
 
-          if (target === "tower") {
-            lookAtLandmarkTower(viewer, pose);
+          if (target === "target") {
+            if (!stop.preview) return;
+            framePose(stop.preview.target);
+            applyShootingCamera(viewer, pose);
           } else {
             Object.assign(pose, originalPose);
+            if (stop.preview) framePose(stop.preview.full);
             applyShootingCamera(viewer, pose);
           }
 
           viewer.scene.requestRender();
+          scheduleCapture();
         };
 
         // ピンチ・ドラッグ・ホイール操作
@@ -556,6 +631,8 @@ export default function ShootingPreview3D({
             viewer,
             pose,
             () => {
+              automaticFrame = undefined;
+              setCropped(false);
               scheduleCapture();
             }
           );
@@ -567,6 +644,7 @@ export default function ShootingPreview3D({
             !viewer.isDestroyed()
           ) {
             viewer.resize();
+            if (automaticFrame) framePose(automaticFrame);
             applyShootingCamera(viewer, pose);
           }
         });
@@ -580,16 +658,7 @@ export default function ShootingPreview3D({
         setLoading(false);
 
       } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "3D予想図の読み込みに失敗しました。"
-          );
-
-          setLoading(false);
-        }
-
+        fail("setup");
         console.error(
           "[ShootingPreview3D]",
           err
@@ -597,11 +666,14 @@ export default function ShootingPreview3D({
       }
     }
 
-    void initialize();
+    // Let the previous WebGL canvas retire before creating the replacement.
+    const start = setTimeout(() => void initialize(), mode === "detail" ? 0 : 650);
 
     return () => {
       cancelled = true;
 
+      clearTimeout(start);
+      removeContextListener?.();
       astronomyController.abort();
 
       clearTimeout(captureTimer);
@@ -630,6 +702,8 @@ export default function ShootingPreview3D({
       viewer = null;
     };
   }, [
+    mode, profile, error, detail,
+    stop.preview,
     stop.id,
     stop.latitude,
     stop.longitude,
@@ -642,20 +716,29 @@ export default function ShootingPreview3D({
     <section className="shooting-preview-3d">
 
       <div
+        key={mode + error}
         className="shooting-preview-3d-canvas"
         ref={containerRef}
       />
 
       {!loading && !error && (
         <div className="landmark-camera-controls">
+          <button type="button" onClick={() => {
+            setLoading(true);
+            setNotice("");
+            setMode(detail ? "light" : "detail");
+          }}>
+            {detail ? "軽量に切替" : "詳細に切替"}
+          </button>
+          {!error && stop.preview && <>
 
           <button
             type="button"
             onClick={() =>
-              landmarkControlRef.current?.("tower")
+              landmarkControlRef.current?.("target")
             }
           >
-            ランドマーク
+            対象を拡大
           </button>
 
           <button
@@ -667,6 +750,7 @@ export default function ShootingPreview3D({
           >
             ↺
           </button>
+          </>}
 
         </div>
       )}
@@ -683,7 +767,7 @@ export default function ShootingPreview3D({
         </div>
       )}
 
-      {!loading && !error && skyWarning && (
+      {!loading && !error && (
         <div
           role="status"
           style={{
@@ -699,7 +783,10 @@ export default function ShootingPreview3D({
             zIndex: 2,
           }}
         >
-          {skyWarning}
+          {districts}（配信レイヤー）<br/>
+          {notice && <>{notice}<br/></>}
+          {[!stop.preview && "構図情報なし", cropped && "24mmでも構図の一部が画角外になる可能性があります",
+            tileWarning && "一部欠落・画質を切り替えてください", skyWarning].filter(Boolean).join(" / ")}
         </div>
       )}
 
@@ -707,14 +794,24 @@ export default function ShootingPreview3D({
         <div className="shooting-preview-overlay">
           <div className="shooting-preview-spinner" />
           <strong>
-            3D都市モデルを読み込んでいます
+            {notice || "3D都市モデルを読み込んでいます"}
           </strong>
         </div>
       )}
 
       {error && (
         <div className="shooting-preview-error">
-          <p>{error}</p>
+          <p role="alert">{error}</p>
+          <div style={{display:"flex",gap:12}}>
+            {(["light", "detail"] as const).map(choice =>
+              <button key={choice} type="button" style={{padding:10, border:"1px solid", borderRadius:8}}
+                onClick={() => {
+                  setLoading(true);
+                  setError("");
+                  setNotice("");
+                  setMode(choice);
+                }}>{choice === "light" ? "軽量で再試行" : "詳細で再試行"}</button>)}
+          </div>
         </div>
       )}
 
