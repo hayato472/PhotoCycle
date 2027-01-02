@@ -123,3 +123,12 @@ regularでは同じ地点のroute時間中央値が、1→5番目で133.9→38.0
 regular の各プロセス内 warm 4呼び出しを位置別にまとめると、1番目の経路時間中央値は 141.6 / 131.2 ms、5番目は 37.2 / 37.1 ms。両プロセスでそれぞれ区間の hit/miss 中央値は 1番目 0/45、5番目 40/5、探索木は 1番目 33/12、5番目 0/5。正逆を混合しており、各位置の目的地は同一ではない。先頭でミスが多く後続で区間再利用が見られる観測であって、ミスのコストやキャッシュによる因果的な短縮量を証明しない。
 
 計装オーバーヘッド、同一プロセス内の共有状態、固定ケース、少数サンプル、非専用マシン、逆順での再グループ化に注意。別プロセス2回は独立した本番負荷試験ではない。p95目標は未確定。次はキャッシュ有無・目的地・順序を制御した比較、出力同等性と十分な独立反復、専用環境の性能測定を行ってから最適化を判断する。結果ファイルは `/tmp/photocycle-cache-rep-{1,2}.json`（一時ファイル）。
+## route間のplanキャッシュ消去による介入（診断）
+
+benchmark_shooting_plan_clear.py は現行rerankと同一目的地順のまま、planスコープの区間・探索木LRUを各route直前に消すclearと通常reuseを交互に比較する。route内の再利用は残る。固定GBFS、実メッシュ・ネットワーク、天気無効で独立した2プロセスを逐次実行し、各ケースはwarmup 1組とwarm 5組。各プロセスの全12呼出でroute数5、結果数はregular/short_slack/landmark/moon_dawnが5/0/5/5。全ペアの完全なJSON応答が等しく、全呼出の目的地順も同一で、キャッシュ差分は非nullだった。
+
+warmのペア差 clear−reuse の中央値をendpoint/route合計msで示す。プロセス1: regular +211.8/+214.5、short_slack +205.9/+202.8、landmark +448.0/+445.6、moon_dawn +177.1/+178.0。プロセス2: 同順に +239.1/+218.1、+205.4/+205.7、+375.1/+409.1、+213.7/+203.6。regularの最初のwarmペアで区間ヒット/ミスはreuseが 0/45, 24/18, 32/16, 13/47, 40/5、clearが 0/45, 0/42, 0/48, 0/60, 0/45 で両プロセスとも同じ。
+
+これはこの介入条件でのroute間再利用の寄与を示唆するが、本番baseline比較でもregressionの原因特定でもない。両キャッシュを同時に消し、route内再利用は残るため完全なcache-offではない。endpoint時間には消去処理を含み、routeタイマーには含まない。5組、固定資産、非専用ホスト、共有OSキャッシュと計測オーバーヘッドの制約があり、p95目標や一般的な削減量は未確定。生JSONは一時ファイル /tmp/photocycle-clear-rep-1.json と -2.json。
+
+実行例: MALLOC_ARENA_MAX=2 OPENBLAS_NUM_THREADS=1 PYTHONPATH=backend:preprocessing/validation backend/.venv/bin/python -u benchmark_shooting_plan_clear.py /tmp/photocycle-clear-rep-1.json 5
