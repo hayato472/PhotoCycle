@@ -20,7 +20,14 @@ def payload(seconds=7200):
 
 
 def row(point=DESTINATION, score=80):
-    return dict(candidate=asdict(point), score=dict(total_score=score))
+    candidate = asdict(point)
+    candidate["candidate_id"] = f"{point.latitude}:{point.longitude}"
+    candidate["projected_east_m"] = point.longitude * 90000
+    candidate["projected_north_m"] = point.latitude * 111000
+    result = dict(candidate=candidate, distance_m=0, landmark=dict(landmark_id="test"))
+    result["composition"] = dict(camera_grid_azimuth_deg=0, composition_type="test")
+    result["score"] = dict(total_score=score)
+    return result
 
 
 def client(rows, routing=None):
@@ -111,3 +118,17 @@ def test_unavailable_segments_do_not_leak_between_plans():
             assert RoutingService._try_route(network, ORIGIN, DESTINATION) is None
     with reuse_plan_routes():
         assert RoutingService._try_route(network, ORIGIN, DESTINATION) == "available"
+
+def test_diversity_orders_bounded_route_checks():
+    near = type(DESTINATION)(DESTINATION.latitude, DESTINATION.longitude + 0.00001)
+    far = type(DESTINATION)(DESTINATION.latitude, DESTINATION.longitude + 0.01)
+    routing = Mock()
+    routing.search.return_value.best_route = None
+    http = client([row(DESTINATION, 80), row(near, 79.9), row(far, 79)], routing)
+    response = http.post(URL, json=payload() | {"max_locations": 2})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["checked_locations"] == 2 and result["truncated"]
+    assert result["no_route"] == 2 and result["results"] == []
+    destinations = [call.kwargs["destination"] for call in routing.search.call_args_list]
+    assert destinations == [DESTINATION, far]

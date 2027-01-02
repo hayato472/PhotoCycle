@@ -487,3 +487,21 @@ def test_cache_isolation_across_searches(client):
     service.astronomy.clear_position_cache()
     assert all(i.current_size == 0 for i in service.visibility_cache_info().values())
     assert fetch(quality='fast', radius_m=1500) == fast
+
+@pytest.mark.integration
+def test_diversity_selection_and_score_order(client):
+    from unittest.mock import patch
+    import src.service.shooting_search_service as search_module
+
+    with patch.object(search_module, "rerank", wraps=search_module.rerank) as spy:
+        result = search(client)
+    spy.assert_called_once()
+    rows, limit = spy.call_args.args
+    selected = search_module.rerank(rows, limit)
+
+    def identity(row):
+        return (row["candidate"]["candidate_id"], row["landmark"]["landmark_id"], row["score"]["total_score"])
+    assert selected
+    assert sorted(map(identity, result["results"])) == sorted(map(identity, selected))
+    scores = [row["score"]["total_score"] for row in result["results"]]
+    assert scores == sorted(scores, reverse=True)

@@ -1,3 +1,4 @@
+from src.service.shooting_diversity import rerank
 from fastapi import (
     APIRouter,
     Depends,
@@ -201,6 +202,7 @@ def plan(request: Request, payload: PlanQuery,
     """Return ranked shots reachable by the setup deadline."""
     try:
         ranked = service.search(**_shooting_parameters(request, payload.shooting))
+        ranked["results"] = rerank(ranked["results"], len(ranked["results"]))
         routing = get_routing_service(request.app.state) if ranked["results"] else None
         return build_plan(payload, ranked, routing)
     except BikeShareUnavailableError as exc:

@@ -1,3 +1,4 @@
+from src.service.shooting_diversity import rerank
 from dataclasses import asdict
 from datetime import datetime
 from hashlib import sha256
@@ -1079,7 +1080,9 @@ class ShootingSearchService:
                 result["landmark"]["landmark_id"],
             )
         )
-        selected_results = results[:limit]
+        selected_results = rerank(results, limit)
+        # Keep the documented score-descending response order after diversity selection.
+        selected_results.sort(key=lambda r: (-r["score"]["total_score"], r["distance_m"], r["candidate"]["candidate_id"], r["landmark"]["landmark_id"]))
 
         framing_elapsed_ms = 0.0
         framing_attempted_count = 0
