@@ -53,6 +53,7 @@ def test_not_enough_setup_time():
 def test_no_matches_skip_road_loading():
     result = client([]).post(URL, json=payload()).json()
     assert result["results"] == [] and result["checked_locations"] == 0
+    assert result["empty_reason"] == "no_candidates" and result["min_delay_seconds"] is None
 
 
 def test_missing_routing():
@@ -71,11 +72,13 @@ def test_deadline_and_reuse(env):
     assert spy.search.call_count == 1
     first, second = result["results"]
     assert first["slack_seconds"] == 0
+    assert result["empty_reason"] is None and result["min_delay_seconds"] is None
     assert first["route"]["mode"] == best.mode.value
     assert first["route"]["estimated_arrival_at_utc"] == result["arrival_deadline_utc"]
     assert second["shooting"]["score"]["total_score"] == 70
     late = http.post(URL, json=payload(seconds - 1) | {"max_locations": 1}).json()
     assert late["too_late"] == 1 and not late["results"]
+    assert late["empty_reason"] == "too_late" and late["min_delay_seconds"] == 1
 
 
 def test_no_route():
@@ -83,6 +86,7 @@ def test_no_route():
     routing.search.return_value.best_route = None
     result = client([row()], routing).post(URL, json=payload()).json()
     assert result["no_route"] == 1 and result["too_late"] == 0
+    assert result["empty_reason"] == "no_route" and result["min_delay_seconds"] is None
 
 
 def test_static_segments_are_local_to_one_plan():
@@ -215,3 +219,21 @@ def test_no_comparison_to_excluded_rows_or_single_result(env):
     assert result["truncated"] and len(result["results"]) == 1
     assert result["results"][0]["slack_seconds"] == 0
     assert result["results"][0]["recommendation_reasons"] == []
+
+
+def test_mixed_exclusions_report_smallest_delay(env):
+    add_pair(env[1])
+    best = search(env[-1]).best_route
+    seconds = best.estimated_duration_seconds + 300 - 3
+    arrival = best.estimated_arrival_at_utc
+    routing = Mock()
+    routing.search.side_effect = [
+        Mock(best_route=Mock(estimated_arrival_at_utc=arrival + timedelta(seconds=9))),
+        Mock(best_route=None),
+        Mock(best_route=best),
+    ]
+    rows = [row(), row(ORIGIN, 70), row(type(ORIGIN)(35.457, 139.637), 60)]
+    result = client(rows, routing).post(URL, json=payload(seconds)).json()
+    assert result["empty_reason"] == "mixed"
+    assert result["min_delay_seconds"] == 3
+    assert (result["too_late"], result["no_route"]) == (2, 1)

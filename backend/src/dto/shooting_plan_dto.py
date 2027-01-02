@@ -56,3 +56,7 @@ class PlanResponse(BaseModel):
     no_route: int
     truncated: bool
     results: list[PlanItem]
+    empty_reason: Literal[
+        "no_candidates", "no_route", "too_late", "mixed"
+    ] | None = None
+    min_delay_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)

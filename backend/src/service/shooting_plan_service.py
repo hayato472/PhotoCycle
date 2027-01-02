@@ -18,6 +18,7 @@ def build_plan(query: PlanQuery, ranked, routing) -> PlanResponse:
     checked = {}
     results = []
     late = missing = 0
+    min_delay = None
     truncated = ranked["eligible_count"] > len(rows)
     for row in rows:
         candidate = row["candidate"]
@@ -36,6 +37,9 @@ def build_plan(query: PlanQuery, ranked, routing) -> PlanResponse:
             slack = deadline - route.estimated_arrival_at_utc
             if slack < timedelta(0):
                 late += 1
+                delay = -slack.total_seconds()
+                if min_delay is None or delay < min_delay:
+                    min_delay = delay
                 continue
             checked[point] = dict(route=route, slack_seconds=slack.total_seconds(),
                                   latest_departure_utc=departure + slack,
@@ -47,4 +51,12 @@ def build_plan(query: PlanQuery, ranked, routing) -> PlanResponse:
     plan = PlanResponse(arrival_deadline_utc=deadline, checked_locations=len(checked),
                         too_late=late, no_route=missing, truncated=truncated, results=results)
     explain_plan(plan.results)
+    if not results:
+        if not checked:
+            plan.empty_reason = "no_candidates"
+        elif late and missing:
+            plan.empty_reason = "mixed"
+        else:
+            plan.empty_reason = "too_late" if late else "no_route"
+        plan.min_delay_seconds = min_delay
     return plan
