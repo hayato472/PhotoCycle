@@ -3,7 +3,9 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 
+from src.validation_errors import validation_exception_handler
 from src.config.settings import get_settings
 
 from src.repository.building_repository import BuildingRepository
@@ -412,6 +414,8 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+
 cors_origins = get_settings().resolved_cors_origins
 
 if cors_origins:

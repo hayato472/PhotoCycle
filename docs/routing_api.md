@@ -25,6 +25,7 @@ files_present は data/processed/routing に walk.graphml、walk.json、bike.gra
 - 各経路の estimated_distance_m、estimated_duration_seconds、estimated_arrival_at_utc で比較する。自転車候補には rental_station、return_station と徒歩・自転車・徒歩の segments がある。貸出・返却時間は全体の所要時間に含まれる。
 - network_path は道路ノードの緯度経度列。両端の接続は直線距離による推定で、通行可能性は未確認。現在の空き状況から将来の貸出・返却は保証できない。候補数に上限があるため全体最適も保証しない。
 - 422 は座標、時刻、件数などの入力不備。503 は依存サービス未設定、道路ファイル欠損・破損など。データ更新後はプロセスを再起動する。
+- 422 の `detail` は FastAPI の形式を保つ。詳細中の非有限値は JSON 応答のため `"inf"`、`"-inf"`、`"nan"` に変換する。これは非有限値を入力として許可する意味ではない。
 
 ## 検証
 
