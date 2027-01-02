@@ -51,3 +51,31 @@ def test_invalid_metadata(dataset, field, value):
     path.write_text(json.dumps(metadata))
     with pytest.raises(RoadNetworkUnavailableError):
         load_road_network(dataset, TravelMode.WALK)
+
+
+def test_cache_hit_and_source_integrity(dataset, monkeypatch):
+    load_road_network(dataset, TravelMode.WALK, rebuild_cache=True)
+    monkeypatch.setattr(ox.io, "load_graphml", lambda *_: pytest.fail("cache miss"))
+    network = load_road_network(dataset, TravelMode.WALK)
+    assert network.route(GeoPoint(35.45, 139.63), GeoPoint(35.45, 139.631)).network_distance_m == 100
+    source = dataset / "walk.graphml"
+    source.write_bytes(b"!" + source.read_bytes()[1:])
+    with pytest.raises(RoadNetworkUnavailableError):
+        load_road_network(dataset, TravelMode.WALK)
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_cache_fallback(dataset, stale):
+    load_road_network(dataset, TravelMode.WALK, rebuild_cache=True)
+    if stale:
+        source = dataset / "walk.graphml"
+        source.write_bytes(source.read_bytes().replace(b">100.0<", b">123.0<"))
+        path = dataset / "walk.json"
+        metadata = json.loads(path.read_text())
+        metadata["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+        path.write_text(json.dumps(metadata))
+    else:
+        (dataset / "walk.routing-v1.bin").write_bytes(b"truncated")
+    network = load_road_network(dataset, TravelMode.WALK)
+    route = network.route(GeoPoint(35.45, 139.63), GeoPoint(35.45, 139.631))
+    assert route.network_distance_m == (123 if stale else 100)

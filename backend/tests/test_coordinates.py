@@ -225,3 +225,31 @@ def test_invalid_altitude(
             90.0,
             altitude
         )
+
+
+def test_convergence_reuses_only_identical_points(coordinate_converter):
+    converter = coordinate_converter
+    cache = converter._cached_convergence
+    cache.cache_clear()
+    lat, lon = 35.45, 139.635
+    expected = converter._compute_convergence(lat, lon)
+    for angle in (0.0, 270.0):
+        assert converter.true_to_grid_azimuth(lat, lon, angle) == (angle - expected) % 360
+    assert cache.cache_info().hits == 1
+    for point in ((lat + 1e-8, lon), (lat, lon + 1e-8)):
+        assert converter.meridian_convergence(*point) == converter._compute_convergence(*point)
+    assert cache.cache_info().misses == 3
+    with pytest.raises(ValueError):
+        converter.meridian_convergence(float("nan"), lon)
+    assert cache.cache_info().misses == 3
+
+
+def test_convergence_isolated_by_projection(mesh_origin):
+    from src.utils.coordinates import CoordinateConverter
+
+    a = CoordinateConverter(mesh_origin, "EPSG:6677")
+    b = CoordinateConverter(mesh_origin, "EPSG:6676")
+    point = (35.45, 139.635)
+    assert a.meridian_convergence(*point) != b.meridian_convergence(*point)
+    assert a._cached_convergence.cache_info().currsize == 1
+    assert b._cached_convergence.cache_info().currsize == 1

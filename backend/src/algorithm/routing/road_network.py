@@ -42,12 +42,29 @@ class RoadNetwork:
     def __init__(self, graph: nx.MultiDiGraph, mode: TravelMode, *,
                  coverage_bbox: tuple[float, float, float, float],
                  max_snap_distance_m: float = MAX_SNAP_DISTANCE_M):
-        self.mode = TravelMode(mode)
         if not isinstance(graph, nx.MultiDiGraph) or graph.number_of_edges() == 0:
             raise ValueError("Expected a nonempty directed multigraph")
         if (CRS.from_user_input(graph.graph.get("crs")) != CRS.from_epsg(4326)
                 or graph.graph.get("simplified", False)):
             raise ValueError("Expected an unsimplified EPSG:4326 graph")
+        nodes = ((n, graph.nodes[n]["x"], graph.nodes[n]["y"])
+                 for n in graph if graph.degree(n) > 0)
+        self._initialize(nodes, graph.edges(data=True), mode, coverage_bbox, max_snap_distance_m)
+
+    @classmethod
+    def from_records(cls, nodes, edges, mode, *, coverage_bbox):
+        """Load verified unsimplified WGS84 records without an intermediate multigraph."""
+        active = {node for u, v, _ in edges for node in (u, v)}
+        points = [(n, x, y) for n, x, y in nodes if n in active]
+        if not active or len({n for n, _, _ in points}) != len(active) or len(points) != len(active):
+            raise ValueError("Invalid road endpoints")
+        records = ((u, v, {"length": length}) for u, v, length in edges)
+        instance = cls.__new__(cls)
+        instance._initialize(points, records, mode, coverage_bbox, MAX_SNAP_DISTANCE_M)
+        return instance
+
+    def _initialize(self, nodes, edges, mode, coverage_bbox, max_snap_distance_m):
+        self.mode = TravelMode(mode)
         west, south, east, north = coverage_bbox
         GeoPoint(south, west)
         GeoPoint(north, east)
@@ -61,11 +78,9 @@ class RoadNetwork:
             raise ValueError("Invalid snap limit")
         self._max_snap = float(max_snap_distance_m)
 
-        # Unconnected nodes cannot be used as road access points.
-        self._nodes = tuple(n for n in graph if graph.degree(n) > 0)
-        self._points = tuple(GeoPoint(graph.nodes[n]["y"], graph.nodes[n]["x"])
-                             for n in self._nodes)
-        self._point_by_id = dict(zip(self._nodes, self._points))
+        self._point_by_id = {n: GeoPoint(y, x) for n, x, y in nodes}
+        self._nodes = tuple(self._point_by_id)
+        self._points = tuple(self._point_by_id.values())
         self._lat = np.array([p.latitude for p in self._points], dtype=float)
         self._lon = np.array([p.longitude for p in self._points], dtype=float)
         self._tree = cKDTree(geographic_to_ecef_batch(self._lat, self._lon),
@@ -78,7 +93,7 @@ class RoadNetwork:
         # Unsimplified OSM edges are consecutive node pairs (no lost curve).
         network = nx.DiGraph()
         network.add_nodes_from(self._nodes)
-        for u, v, data in graph.edges(data=True):
+        for u, v, data in edges:
             length = data.get("length")
             if (isinstance(length, bool) or not isinstance(length, Real)
                     or not math.isfinite(length) or length < 0):

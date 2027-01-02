@@ -1,4 +1,5 @@
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -47,6 +48,10 @@ class CoordinateConverter:
                 always_xy=True
             )
         )
+
+        # Projection is fixed per converter. Keep the current candidate set
+        # (about 6,700 points) without retaining other converters globally.
+        self._cached_convergence = lru_cache(maxsize=8192)(self._compute_convergence)
 
     @staticmethod
     def _validate_geographic(
@@ -185,6 +190,9 @@ class CoordinateConverter:
             longitude
         )
 
+        return self._cached_convergence(latitude, longitude)
+
+    def _compute_convergence(self, latitude: float, longitude: float) -> float:
         longitude, latitude = (
             self._to_projection_geographic.transform(
                 longitude,

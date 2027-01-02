@@ -125,3 +125,28 @@ def test_concurrent_reads():
     with ThreadPoolExecutor(max_workers=8) as pool:
         routes = list(pool.map(lambda _: r.route(A, C), range(40)))
     assert all(route == routes[0] for route in routes)
+
+
+def test_records_preserve_parallel_zero_and_isolated_nodes():
+    nodes = [(3, None, None), (2, 139.640, 35.45), (1, 139.63, 35.45)]
+    edges = [(1, 2, 50.0), (1, 2, 0.0), (1, 2, 10.0)]
+    graph = nx.MultiDiGraph(crs="EPSG:4326", simplified=False)
+    for n, x, y in nodes:
+        graph.add_node(n, x=x, y=y)
+    for u, v, length in edges:
+        graph.add_edge(u, v, length=length)
+    expected = RoadNetwork(graph, TravelMode.WALK, coverage_bbox=BBOX)
+    actual = RoadNetwork.from_records(nodes, edges, TravelMode.WALK, coverage_bbox=BBOX)
+    assert actual.node_count == 2
+    end = GeoPoint(35.45, 139.640)
+    assert actual.route(A, end) == expected.route(A, end)
+    assert actual.route(A, end).network_distance_m == 0
+    with pytest.raises(RouteNotFoundError):
+        actual.route(end, A)
+
+
+@pytest.mark.parametrize("edges", [[], [(1, 3, 2)], [(1, 2, -1)], [(1, 2, float("nan"))]])
+def test_records_reject_invalid_edges(edges):
+    nodes = [(1, 139.63, 35.45), (2, 139.631, 35.45)]
+    with pytest.raises(ValueError):
+        RoadNetwork.from_records(nodes, edges, TravelMode.WALK, coverage_bbox=BBOX)
