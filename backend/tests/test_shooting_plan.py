@@ -184,3 +184,34 @@ def test_parallel_plans_have_independent_segments_and_trees():
         a, b = (f.result() for f in futures)
     assert a[0] is not b[0] and a[1] is not b[1]
     assert network.route.call_count == 2
+
+
+def test_reasons_use_only_returned_plans_and_preserve_order(env):
+    add_pair(env[1])
+    quality = row(score=80)
+    quality["score"]["composition_score"] = .8
+    quality["celestial_visibility"] = {"visible_fraction": .9, "sample_count": 100}
+    other = row(score=79.9)
+    other["composition"]["composition_type"] = "side"
+    data = client([other, quality], env[-1]).post(URL, json=payload()).json()
+    first, second = data["results"]
+    assert first["shooting"] == quality and second["shooting"] == other
+    reasons = {r["code"]: r for r in first["recommendation_reasons"]}
+    assert set(reasons) == {"high_photo_score", "strong_composition",
+                            "high_celestial_visibility", "ample_slack", "unique_composition"}
+    assert reasons["high_photo_score"]["value"] == 80
+    assert reasons["high_celestial_visibility"]["value"] == .9
+    assert reasons["ample_slack"]["value"] == first["slack_seconds"]
+    assert reasons["unique_composition"]["compared_count"] == 1
+    assert {r["code"] for r in second["recommendation_reasons"]} == {
+        "unique_composition", "ample_slack"}
+
+
+def test_no_comparison_to_excluded_rows_or_single_result(env):
+    add_pair(env[1])
+    best = search(env[-1]).best_route
+    req = payload(best.estimated_duration_seconds + 300) | {"max_locations": 1}
+    result = client([row(score=79), row(ORIGIN, 60)], env[-1]).post(URL, json=req).json()
+    assert result["truncated"] and len(result["results"]) == 1
+    assert result["results"][0]["slack_seconds"] == 0
+    assert result["results"][0]["recommendation_reasons"] == []

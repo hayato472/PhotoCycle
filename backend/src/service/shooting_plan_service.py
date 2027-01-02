@@ -3,6 +3,7 @@ from datetime import timedelta, timezone
 
 from src.dto.shooting_plan_dto import PlanQuery, PlanResponse
 from src.model.routing import GeoPoint
+from src.service.plan_reasons import explain_plan
 from src.service.routing_service import reuse_plan_routes
 
 
@@ -43,5 +44,7 @@ def build_plan(query: PlanQuery, ranked, routing) -> PlanResponse:
             results.append(dict(shooting=row, **checked[point]))
     results.sort(key=lambda item: (-item["shooting"]["score"]["total_score"],
                                    item["route"].estimated_duration_seconds))
-    return PlanResponse(arrival_deadline_utc=deadline, checked_locations=len(checked),
+    plan = PlanResponse(arrival_deadline_utc=deadline, checked_locations=len(checked),
                         too_late=late, no_route=missing, truncated=truncated, results=results)
+    explain_plan(plan.results)
+    return plan

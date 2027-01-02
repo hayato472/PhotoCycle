@@ -1,6 +1,6 @@
 """Time-constrained shooting plans."""
 from datetime import timezone
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -28,12 +28,25 @@ class PlanQuery(BaseModel):
         return self
 
 
+class PlanReason(BaseModel):
+    """Evidence for a returned plan item, independent of selection order."""
+    model_config = ConfigDict(allow_inf_nan=False)
+    code: Literal[
+        "high_photo_score", "high_celestial_visibility", "strong_composition",
+        "shorter_travel", "ample_slack", "unique_composition", "separate_location",
+    ]
+    value: float
+    reference: float
+    compared_count: int = Field(default=0, ge=0)
+
+
 class PlanItem(BaseModel):
     shooting: dict[str, Any]
     route: RouteView
     slack_seconds: float
     latest_departure_utc: AwareDatetime
     partial: bool
+    recommendation_reasons: list[PlanReason] = Field(default_factory=list)
 
 
 class PlanResponse(BaseModel):
