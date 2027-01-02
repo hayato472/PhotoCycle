@@ -97,3 +97,21 @@ MALLOC_ARENA_MAX=2 OPENBLAS_NUM_THREADS=1 PYTHONPATH=backend:preprocessing/valid
 regular の20 warm反復では、各版の各順位の目的地は全反復で固定だった。同じ先頭地点は模擬基準133.0 ms、現行133.8 ms。共通地点の一つは3番目から5番目に移り4.0→39.8 ms、別の共通地点は5番目から3番目に移り72.6→72.5 ms。残る共通地点は4番目から2番目に移り55.6→63.6 ms。基準だけの地点は33.1 ms、現行だけの地点は174.4 ms（各地点の中央値）。
 
 これは同じAB/BAデータの観察であり、独立した再現や順序を固定した介入ではない。中央値は加算できず、地点・順序・キャッシュの因果を分離できない。RoutingService.search 内の歩行・自転車キャッシュは検索ごとに局所的で、_try_route は利用可能なplanスコープの経路再利用を参照する。次は同一地点集合の順序を制御し、経路区間・キャッシュヒットを計測して独立プロセスで検証する。p95目標は未確定。
+### 同一地点集合の順序診断（2027-01-02）
+
+`benchmark_shooting_plan_order.py` は現行の search/plan rerank を使い、先頭5つの異なる地点をそのままの順序（forward）と逆順（reverse）で評価するオフライン診断である。reverseは地点単位で行を再グループ化する。固定GBFS・実メッシュ/ネットワーク、天気無効、同一プロセスで各ケース1ペアをウォームアップし、以降20ペアを交互にAB/BAで測定した。
+
+例: `MALLOC_ARENA_MAX=2 OPENBLAS_NUM_THREADS=1 PYTHONPATH=backend:preprocessing/validation backend/.venv/bin/python -u benchmark_shooting_plan_order.py /tmp/photocycle-order-20.json 20`
+
+全42回/ケースでroute呼び出しは5回、結果数はregular/short_slack/landmark/moon_dawnで5/0/5/5。各ペアの地点トレースは正確に逆順、forwardの地点順はケース内で不変だった。結果行を順序無視で比較すると全ペアで一致し、ウォーム20ペアではresults以外のレスポンスも一致した。
+
+| ケース | endpoint中央値 forward / reverse (ms) | route合計中央値 forward / reverse (ms) | ペア差中央値 reverse−forward endpoint / route (ms) |
+|---|---:|---:|---:|
+| regular | 733.9 / 740.9 | 486.4 / 495.2 | -0.7 / +5.8 |
+| short_slack | 753.4 / 746.5 | 503.7 / 497.4 | +1.4 / -0.2 |
+| landmark | 347.4 / 345.1 | 248.5 / 249.0 | +2.8 / -0.6 |
+| moon_dawn | 624.4 / 604.7 | 444.5 / 420.6 | -17.6 / -19.5 |
+
+regularでは同じ地点のroute時間中央値が、1→5番目で133.9→38.0ms、5→1番目で40.5→134.2msに変わった。一方、全routeの合計ペア差中央値は+5.8ms。この一例は先頭にコストが移るパターンと整合するが、キャッシュヒットを直接計測しておらず原因の証明ではない。逆順だけでは先のbaseline/現行差を説明できないことを示唆するが、他の順序・地点・環境には一般化できない。
+
+同一プロセス・共有キャッシュ、非専用マシン、固定資産、天気無効、サンプル20、reverse側の再グループ化が交絡する。これは本番p95や独立した旧版比較ではない。今後は区間・探索木のヒット/ミスを計測し、独立プロセスで反復してから最適化と品質・互換性を再検証する。p95目標は未確定。
