@@ -1,0 +1,23 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/photocycle-backend:${_TAG}'
+      - '.'
+
+images:
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/photocycle-backend:${_TAG}'
+
+substitutions:
+  _REGION: asia-northeast1
+  _REPOSITORY: photocycle
+  _TAG: initial
+
+serviceAccount: 'projects/photocycle-519517/serviceAccounts/photocycle-builder@photocycle-519517.iam.gserviceaccount.com'
+
+options:
+  machineType: 'E2_STANDARD_2'
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: '1200s'
