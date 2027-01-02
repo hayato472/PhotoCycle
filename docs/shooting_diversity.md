@@ -495,3 +495,35 @@ done
 ~~~
 
 上記は追加最適化コミットで実行する。T32 は再探索の保存容量を0、T32F10 は10に固定。各 JSONL の case・iteration に対応する sha と routes 内の destination・best を比較し、ms、各経路の ms 合計、fallback 合計を集計する。
+
+### 2027-01-02 推薦理由付きの代替探索比較
+
+2fe00aa の固定データで、探索木32件を共通にして代替探索の保持数だけを0件（T32）と10件（T32F10）に切り替えた。別プロセスで下記を実行。各条件・各モードの初回を各プロセスで除外し、残る24回を集計。P95は昇順23番目、時間はms。RSSはプロセス内の累積最大値。計測用フックを含むため実運用の遅延とは異なる。
+
+```bash
+out=$(mktemp -d)
+export MALLOC_ARENA_MAX=2 OPENBLAS_NUM_THREADS=1 PYTHONPATH=backend:preprocessing/validation
+i=0
+for m in T32 T32F10 T32F10 T32; do
+  i=$((i+1))
+  backend/.venv/bin/python benchmark_plan_trials.py "$out/$m-$i.jsonl" --cache "$m" --warm 12 --cases regular moon_dawn north short_slack noon landmark || break
+done
+```
+
+初回を含む312件で、条件ごとに入力、応答全体のハッシュ、経路評価先の順序と最良経路が一致。中央値は全条件で短縮、P95は北側で644.1から659.8へ増加。最大値は締切直前以外で増加した。少数の遅い応答の原因は未特定。多様化前との同時比較ではないので110%基準の判定は保留。
+
+```text
+case mode n median p95 max RSS_KiB fallback_per_request
+regular T32 24 568.0 766.1 819.9 913288 29.0
+regular T32F10 24 487.5 628.2 1447.1 911528 8.0
+moon_dawn T32 24 440.6 570.8 634.3 913288 17.0
+moon_dawn T32F10 24 401.0 556.4 962.7 911528 8.0
+north T32 24 586.3 644.1 647.1 913288 28.0
+north T32F10 24 482.4 659.8 801.8 911528 9.0
+short_slack T32 24 569.4 709.6 799.0 913288 29.0
+short_slack T32F10 24 502.1 602.1 676.6 911528 8.0
+noon T32 24 731.9 805.1 946.8 913288 58.0
+noon T32F10 24 557.4 765.8 1040.8 911528 10.0
+landmark T32 24 235.1 272.5 273.4 913288 11.0
+landmark T32F10 24 232.1 271.3 593.1 911528 8.0
+```
