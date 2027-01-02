@@ -72,7 +72,8 @@ def reuse_plan_routes():
 
     token = _plan_routes.set(segment)
     try:
-        with reuse_trees():
+        # Multiple destinations reuse the same walk and cycle sources.
+        with reuse_trees(maxsize=32):
             yield
     finally:
         _plan_routes.reset(token)

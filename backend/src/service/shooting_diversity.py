@@ -17,7 +17,7 @@ def similarity(a, b, scale_m):
         value *= 0.5
     return value
 
-def rerank(results, limit, *, quality_weight=0.95, scale_m=50.0):
+def rerank(results, limit, *, quality_weight=0.90, scale_m=25.0):
     """Select up to limit rows; photo scores are never changed."""
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
         raise ValueError("limit must be a non-negative integer")

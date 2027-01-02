@@ -34,3 +34,17 @@ def test_deterministic_ties():
 def test_invalid_parameters(kwargs):
     with pytest.raises(ValueError):
         rerank([], **kwargs)
+
+
+def test_default_selection_balances_quality_and_local_separation():
+    first = row("a", 90)
+    near = row("b", 89, x=10)
+    far = row("c", 84, x=200)
+    pool = [near, far, first]
+    assert rerank(pool, 2) == [first, far]
+    assert rerank(pool, 2, quality_weight=.95, scale_m=50) == [first, near]
+    assert rerank(pool, 2, quality_weight=1) == [first, near]
+    # A shorter scale avoids unnecessarily displacing a strong candidate at 50 m.
+    middle = row("d", 87, x=50)
+    assert rerank([first, middle, far], 2) == [first, middle]
+    assert rerank([first, middle, far], 2, quality_weight=.9, scale_m=50) == [first, far]

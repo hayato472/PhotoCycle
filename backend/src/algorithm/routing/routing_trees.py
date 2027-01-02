@@ -10,13 +10,13 @@ current_tree = ContextVar("routing_tree", default=None)
 
 
 @contextmanager
-def reuse_trees():
+def reuse_trees(*, maxsize=8):
     # An enclosing shooting plan may already own the trees.
     if current_tree.get() is not None:
         yield
         return
 
-    @lru_cache(maxsize=8)
+    @lru_cache(maxsize=maxsize)
     def tree(network, source):
         return dijkstra(network._seconds, directed=True, indices=source,
                         return_predecessors=True)

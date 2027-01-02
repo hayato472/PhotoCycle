@@ -132,3 +132,55 @@ def test_diversity_orders_bounded_route_checks():
     assert result["no_route"] == 2 and result["results"] == []
     destinations = [call.kwargs["destination"] for call in routing.search.call_args_list]
     assert destinations == [DESTINATION, far]
+
+
+def test_plan_tree_capacity_lru_and_mode_isolation(monkeypatch):
+    from src.algorithm.routing import routing_trees
+    from src.service.routing_service import reuse_plan_routes
+
+    walk, bike = Mock(), Mock()
+    calls = Mock(side_effect=lambda *a, **kw: object())
+    monkeypatch.setattr(routing_trees, "dijkstra", calls)
+    with routing_trees.reuse_trees():
+        assert routing_trees.current_tree.get().cache_info().maxsize == 8
+    with reuse_plan_routes():
+        tree = routing_trees.current_tree.get()
+        assert tree.cache_info().maxsize == 32
+        first = tree(walk, 0)
+        for source in range(1, 32):
+            tree(walk, source)
+        assert tree(walk, 0) is first  # promote source 0, evict source 1 next
+        assert tree(bike, 0) is not first
+        assert tree(walk, 0) is first
+        tree(walk, 1)
+        assert calls.call_count == 34
+        assert tree.cache_info().currsize == 32
+    assert tree.cache_info().currsize == 0
+    with reuse_plan_routes():
+        assert routing_trees.current_tree.get()(walk, 0) is not first
+
+
+def test_parallel_plans_have_independent_segments_and_trees():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from src.algorithm.routing.routing_trees import current_tree
+    from src.service.routing_service import _plan_routes, reuse_plan_routes
+
+    barrier = Barrier(2)
+    network = Mock()
+
+    def run():
+        with reuse_plan_routes():
+            segment, tree = _plan_routes.get(), current_tree.get()
+            barrier.wait(timeout=10)
+            segment(network, ORIGIN, DESTINATION)
+            segment(network, ORIGIN, DESTINATION)
+            assert segment.cache_info().hits == 1
+        assert _plan_routes.get() is current_tree.get() is None
+        return segment, tree
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(run) for _ in range(2)]
+        a, b = (f.result() for f in futures)
+    assert a[0] is not b[0] and a[1] is not b[1]
+    assert network.route.call_count == 2
