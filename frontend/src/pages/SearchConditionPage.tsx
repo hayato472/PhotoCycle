@@ -1,3 +1,4 @@
+import { jst } from "../service/livePlans";
 
 import {
   useState,
@@ -20,6 +21,13 @@ import type {
 const StartLocationMap = lazy(
   () => import("../components/StartLocationMap")
 );
+
+const starts = [
+  { name: "横浜港周辺（検証地点）", latitude: 35.45, longitude: 139.63 },
+  { name: "桜木町駅周辺", latitude: 35.4509, longitude: 139.6311 },
+  { name: "みなとみらい駅周辺", latitude: 35.4575, longitude: 139.6329 },
+  { name: "馬車道駅周辺", latitude: 35.4502, longitude: 139.6363 },
+];
 
 type LocationType = "gps" | "search" | "map";
 
@@ -52,16 +60,15 @@ export default function SearchConditionPage() {
   ];
 
   const [locationType, setLocationType] =
-    useState<LocationType>("gps");
+    useState<LocationType>(previousConditions?.locationType ?? "search");
 
-  const [locationName, setLocationName] =
-    useState("");
+  const [locationName, setLocationName] = useState<string>(previousConditions?.locationName ?? starts[0].name);
 
   const [gpsLocation, setGpsLocation] =
-    useState<StartCoordinates | null>(null);
+    useState<StartCoordinates | null>(previousConditions?.locationType === "gps" ? previousConditions.startLocation : null);
 
   const [mapLocation, setMapLocation] =
-    useState<StartCoordinates | null>(null);
+    useState<StartCoordinates | null>(previousConditions?.locationType === "map" ? previousConditions.startLocation : null);
 
   const [gpsLoading, setGpsLoading] =
     useState(false);
@@ -82,26 +89,16 @@ export default function SearchConditionPage() {
       ? gpsLocation
       : locationType === "map"
         ? mapLocation
-        : null;
+        : starts.find(p => p.name === locationName);
 
-  const [cycle, setCycle] = useState(true);
-  const [train, setTrain] = useState(true);
-
-  const now = new Date();
-
-  const localNow = new Date(
-    now.getTime() - now.getTimezoneOffset() * 60000
-  ).toISOString();
-
-  const [date, setDate] = useState(
-    localNow.slice(0, 10)
-  );
-
-  const [time, setTime] = useState(
-    localNow.slice(11, 16)
-  );
-
-  const [prepTime, setPrepTime] = useState(15);
+  const [cycle, setCycle] = useState<boolean>(previousConditions?.cycle ?? true);
+  const localNow = jst();
+  const later = jst(Date.now() + 90 * 60000);
+  const [date, setDate] = useState<string>(previousConditions?.date ?? localNow.slice(0,10));
+  const [time, setTime] = useState<string>(previousConditions?.time ?? localNow.slice(11));
+  const [shotDate, setShotDate] = useState<string>(previousConditions?.shotDate ?? later.slice(0,10));
+  const [shotTime, setShotTime] = useState<string>(previousConditions?.shotTime ?? later.slice(11));
+  const [prepTime, setPrepTime] = useState<number>(previousConditions?.prepTime ?? 15);
 
   const locationOptions: {
     id: LocationType;
@@ -113,7 +110,7 @@ export default function SearchConditionPage() {
     },
     {
       id: "search",
-      label: "場所・駅名から検索",
+      label: "駅・地点を選択",
     },
     {
       id: "map",
@@ -317,15 +314,10 @@ export default function SearchConditionPage() {
           )}
 
           {locationType === "search" && (
-            <input
-              className="location-input"
-              type="text"
-              placeholder="駅名・施設名を入力"
-              value={locationName}
-              onChange={(e) =>
-                setLocationName(e.target.value)
-              }
-            />
+            <select className="location-input" aria-label="出発地点" value={locationName}
+              onChange={e => setLocationName(e.target.value)}>
+              {starts.map(p => <option key={p.name}>{p.name}</option>)}
+            </select>
           )}
 
           {locationType === "map" && (
@@ -369,7 +361,7 @@ export default function SearchConditionPage() {
         <section className="search-section">
           <h2>移動手段</h2>
 
-          <div className="transport-options">
+          <div className="transport-options" style={{gridTemplateColumns: "repeat(2, minmax(0, 1fr))"}}>
 
             <button
               type="button"
@@ -394,26 +386,13 @@ export default function SearchConditionPage() {
               <small>{cycle ? "ON" : "OFF"}</small>
             </button>
 
-            <button
-              type="button"
-              className={`transport-option ${
-                train ? "selected" : ""
-              }`}
-              aria-pressed={train}
-              onClick={() => setTrain(!train)}
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" /><path d="M5 11h14M8 21l2-3m6 3-2-3M8 15h.01M16 15h.01" /></svg>
-              <span>鉄道</span>
-              <small>{train ? "ON" : "OFF"}</small>
-            </button>
-
           </div>
         </section>
 
         {/* 出発日時 */}
 
         <section className="search-section">
-          <h2>出発日時</h2>
+          <h2>出発日時（日本時間）</h2>
 
           <div className="datetime-options">
             <input
@@ -434,6 +413,15 @@ export default function SearchConditionPage() {
               }
             />
           </div>
+        </section>
+
+        <section className="search-section">
+          <h2>撮影日時（日本時間）</h2>
+          <div className="datetime-options">
+            <input type="date" aria-label="撮影日" min={date} value={shotDate} onChange={e=>setShotDate(e.target.value)} />
+            <input type="time" aria-label="撮影時刻" value={shotTime} onChange={e=>setShotTime(e.target.value)} />
+          </div>
+          <p className="search-note">横浜港周辺の撮影候補を検索します。移動と準備の時間を確保してください。</p>
         </section>
 
         {/* 撮影準備時間 */}
@@ -491,7 +479,7 @@ export default function SearchConditionPage() {
                 startLocation,
                 walk: true,
                 cycle,
-                train,
+                train: false, shotDate, shotTime,
                 date,
                 time,
                 prepTime,

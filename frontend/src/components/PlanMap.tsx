@@ -76,6 +76,21 @@ export default function PlanMap({
     map.on("load", () => {
       const bounds = new maplibregl.LngLatBounds();
 
+      plan.paths?.forEach(({bike, points}, index) => {
+        if (points.length < 2) return;
+        points.forEach(point => bounds.extend(point));
+        const id = "live-route-" + index;
+        map.addSource(id, { type: "geojson", data: {
+          type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: points }
+        }});
+        map.addLayer({id, source: id, type: "line", paint: {
+          "line-width": 4, "line-color": bike ? transportColors["シェアサイクル"] : transportColors["徒歩"],
+        }});
+        markers.push(new maplibregl.Marker({color: bike ? "#aca3c4" : "#77b8c5"}).setLngLat(points[0])
+          .setPopup(new maplibregl.Popup().setText(index === 0 ? "出発地点" : bike ? "自転車を借りる" : "自転車を返す"))
+          .addTo(map));
+      });
+
       // 移動ルートの描画
 
       plan.legs.forEach((leg, index) => {
@@ -200,7 +215,7 @@ export default function PlanMap({
 
       // 地図の表示範囲を調整
 
-      if (plan.stops.length > 1) {
+      if (plan.stops.length > 1 || plan.paths?.length) {
         map.fitBounds(bounds, {
           padding: 50,
           maxZoom: 16,
@@ -391,7 +406,7 @@ export default function PlanMap({
   }
 
   const usedModes = [
-    ...new Set(plan.legs.map((leg) => leg.mode)),
+    ...new Set(plan.paths?.map(p => p.bike ? "シェアサイクル" as const : "徒歩" as const) ?? plan.legs.map(leg => leg.mode)),
   ];
 
   return (
@@ -460,8 +475,7 @@ export default function PlanMap({
       </div>
 
       <p className="plan-map-route-note">
-        ※ 開発用の仮ルートです。
-        実際の道路・鉄道路線とは異なります。
+        © OpenStreetMap contributors ・ 経路は目安です。通行可否は現地で確認してください。
       </p>
     </div>
   );

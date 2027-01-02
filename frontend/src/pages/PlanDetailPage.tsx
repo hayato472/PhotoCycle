@@ -11,7 +11,7 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import { mockPlans } from "../mocks/mockPlans";
+import type { Plan } from "../mocks/mockPlans";
 
 import {
   getShootingDateTime,
@@ -58,7 +58,8 @@ function PlanDetailContent() {
   const [activeStopId, setActiveStopId] =
     useState<string | null>(null);
 
-  const plan = mockPlans.find(
+  const plans: Plan[] = location.state?.plans ?? location.state?.searchConditions?.plans ?? [];
+  const plan = plans.find(
     (item) => item.id === planId
   );
 
@@ -110,7 +111,7 @@ function PlanDetailContent() {
       state: {
         planId: plan!.id,
         activePlan: plan,
-        searchConditions,
+        searchConditions: {...searchConditions, targetBody: plan!.body},
         completedStopIds: [],
         shootingRecords: [],
         currentIndex: 0,
@@ -169,7 +170,7 @@ function PlanDetailContent() {
           </div>
 
           <p className="plan-detail-transport">
-            {plan.transport}
+            {plan.transport} ・ {searchConditions.shotDate} {searchConditions.shotTime} 撮影<br/>{plan.description}
           </p>
 
         </section>
@@ -262,7 +263,7 @@ function PlanDetailContent() {
                             stop={stop}
                             shootingDateTime={shootingDateTime}
                              targetBody={
-                               searchConditions?.targetBody ?? "auto"
+                               plan.body ?? searchConditions?.targetBody ?? "auto"
                              }
                           />
                         </Suspense>
@@ -339,18 +340,18 @@ function PlanDetailContent() {
                           </div>
 
                           <div className="schedule-detail-cell">
-                            <span>撮影時間</span>
+                            <span>準備時間</span>
 
                             <strong>
-                              {stop.shootingMinutes}分
+                              {searchConditions.prepTime}分
                             </strong>
                           </div>
 
                           <div className="schedule-detail-cell">
-                            <span>構図</span>
+                            <span>スコア</span>
 
                             <strong>
-                              {stop.composition}
+                              {plan.score?.toFixed(1)}点
                             </strong>
                           </div>
 
@@ -481,7 +482,7 @@ function PlanDetailContent() {
         </section>
 
         <p className="plan-detail-note">
-          開発用サンプルプラン・建築物モデルによる予想図
+          3D表示は参考イメージです。撮影方向や見え方は現地で確認してください。
         </p>
 
       </div>

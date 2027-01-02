@@ -12,7 +12,6 @@ import {
   useParams,
 } from "react-router-dom";
 
-import { mockPlans } from "../mocks/mockPlans";
 import type { Plan } from "../mocks/mockPlans";
 
 import {
@@ -64,9 +63,7 @@ export default function NavigationPage() {
       ? resumedSession.activePlan
       : session.activePlan?.id === planId
         ? session.activePlan
-        : mockPlans.find(
-            (item) => item.id === planId
-          );
+        : undefined;
 
   const searchConditions =
     session.searchConditions ?? {};
@@ -420,7 +417,7 @@ export default function NavigationPage() {
             </span>
 
             <span>
-              撮影予定：約{currentStop.shootingMinutes}分
+              撮影予定：{searchConditions.shotDate} {searchConditions.shotTime}
             </span>
           </div>
         </section>
@@ -588,7 +585,7 @@ export default function NavigationPage() {
 
             <div className="navigation-tip-card">
               <span>02 / 撮影時間</span>
-              <h3>約{currentStop.shootingMinutes}分</h3>
+              <h3>{searchConditions.shotDate} {searchConditions.shotTime}</h3>
               <p>
                 撮影位置とカメラの向きを調整し、
                 3D予想図と実際の景色を確認してください。

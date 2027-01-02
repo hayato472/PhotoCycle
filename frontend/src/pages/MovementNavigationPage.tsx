@@ -12,7 +12,6 @@ import {
   useParams,
 } from "react-router-dom";
 
-import { mockPlans } from "../mocks/mockPlans";
 import type { Plan } from "../mocks/mockPlans";
 
 import "../styles/MovementNavigationPage.css";
@@ -44,9 +43,7 @@ export default function MovementNavigationPage() {
   const plan: Plan | undefined =
     session.activePlan?.id === planId
       ? session.activePlan
-      : mockPlans.find(
-          (item) => item.id === planId
-        );
+      : undefined;
 
   const searchConditions =
     session.searchConditions ?? {};
@@ -101,22 +98,8 @@ export default function MovementNavigationPage() {
 
   // 移動手段
 
-  const availableModes: TransportMode[] = [
-    "徒歩",
-    ...(searchConditions.cycle !== false
-      ? ["シェアサイクル" as const]
-      : []),
-    ...(searchConditions.train !== false
-      ? ["鉄道" as const]
-      : []),
-  ];
-
-  const [selectedMode, setSelectedMode] =
-    useState<TransportMode>(
-      availableModes.includes(session.selectedMode)
-        ? session.selectedMode
-        : "徒歩"
-    );
+  const selectedMode: TransportMode = plan?.transport.includes("シェアサイクル")
+    ? "シェアサイクル" : "徒歩";
 
   // GPSの継続取得
 
@@ -348,10 +331,10 @@ export default function MovementNavigationPage() {
         <div className="movement-instruction-text">
           
 
-          <h1>経路案内データ待機中</h1>
+          <h1>{plan.transport} ・ 約{plan.duration}分</h1>
 
           <p>
-            右左折・移動距離は経路API接続後に表示されます。
+            {plan.stations || "地図で撮影地点までの経路を確認してください。"}
           </p>
         </div>
       </section>
@@ -441,19 +424,19 @@ export default function MovementNavigationPage() {
               <strong>{currentStop.composition}</strong>
             </div>
 
-            {/* 到着予測・残り距離 */}
+            {/* 到着予測・総距離 */}
 
             <div className="movement-statistics">
               <div className="movement-stat-card">
                 <span>到着予測</span>
-                <strong>--</strong>
-                <small>経路API接続後に表示</small>
+                <strong>{plan.arrival}</strong>
+                <small>出発時の計画値</small>
               </div>
 
               <div className="movement-stat-card">
-                <span>残り距離</span>
-                <strong>--</strong>
-                <small>経路API接続後に表示</small>
+                <span>総距離</span>
+                <strong>{plan.distance} m</strong>
+                <small>出発時の計画値</small>
               </div>
             </div>
 
@@ -499,21 +482,7 @@ export default function MovementNavigationPage() {
             <div className="movement-transport-row">
               <span>移動手段</span>
 
-              <select
-                value={selectedMode}
-                onChange={(event) =>
-                  setSelectedMode(
-                    event.target.value as TransportMode
-                  )
-                }
-                aria-label="移動手段"
-              >
-                {availableModes.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {mode}
-                  </option>
-                ))}
-              </select>
+              <strong>{plan.transport}</strong>
             </div>
 
             {/* 到着ボタン */}

@@ -1,18 +1,19 @@
 
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { mockPlans } from "../mocks/mockPlans";
+import type { Plan } from "../mocks/mockPlans";
 import "../styles/PlanListPage.css";
 
 export default function PlanListPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const plans: Plan[] = location.state?.plans ?? [];
   const [selectedPlanId, setSelectedPlanId] = useState(
-    mockPlans[0].id
+    plans[0]?.id
   );
 
-  const selectedPlan = mockPlans.find(
+  const selectedPlan = plans.find(
     (plan) => plan.id === selectedPlanId
   );
 
@@ -33,11 +34,12 @@ export default function PlanListPage() {
       <div className="plan-list-content">
 
         <p className="plan-list-note">
-          開発モード：サンプルデータを表示しています
+          {plans.length ? <>撮影 {location.state.shotDate} {location.state.shotTime} ｜ {plans.length}候補
+          {location.state.truncated && "（上位候補から検索）"}<br/>候補ごとに独立したプランです。空車・返却枠や立入可否は現地で確認してください。</> : "条件を設定して撮影プランを検索してください。"}
         </p>
 
         <div className="plan-cards">
-          {mockPlans.map((plan) => (
+          {plans.map((plan) => (
             <button
               type="button"
               key={plan.id}
@@ -61,7 +63,7 @@ export default function PlanListPage() {
               </p>
 
               <div className="plan-summary">
-                <span>所要時間：{plan.duration}分</span>
+                <span>移動：{plan.duration}分</span>
                 <span>撮影：{plan.stops.length}地点</span>
               </div>
 
@@ -84,7 +86,7 @@ export default function PlanListPage() {
                     </span>
 
                     <span className="plan-composition">
-                      {stop.composition}
+                      {stop.latitude.toFixed(5)}, {stop.longitude.toFixed(5)}
                     </span>
                   </div>
                 ))}

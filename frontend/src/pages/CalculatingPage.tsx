@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { searchPlans } from "../service/livePlans";
 
 import {
   useLocation,
@@ -23,31 +25,8 @@ const searchStages = [
   {
     id: "routing",
     icon: "↝",
-    title: "最適な移動ルートの計算",
+    title: "移動ルートの計算",
     description: "移動手段と撮影時間を考慮します",
-  },
-];
-
-// 再計算時の計算項目
-
-const replanStages = [
-  {
-    id: "session",
-    icon: "✓",
-    title: "現在の撮影状況を確認",
-    description: "撮影済みの地点と現在地を確認します",
-  },
-  {
-    id: "composition",
-    icon: "◎",
-    title: "残りの撮影機会を探索",
-    description: "現在の時刻と天体の位置を考慮します",
-  },
-  {
-    id: "routing",
-    icon: "↝",
-    title: "移動ルートの再計算",
-    description: "選択した方針に合わせてルートを見直します",
   },
 ];
 
@@ -57,76 +36,30 @@ export default function CalculatingPage() {
 
   const request = location.state;
 
-  // 新規検索と再計算を判別
-
-  const isReplan = request?.mode === "replan";
-
-  const stages = isReplan
-    ? replanStages
-    : searchStages;
-
-  const hasValidReplanSession =
-    Boolean(
-      request?.planId &&
-      request?.originalSession &&
-      request.originalSession.planId === request.planId
-    );
-
-  // キャンセル処理
+  const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 110000);
+    const start = setTimeout(() => {
+      searchPlans(request, controller.signal).then(state => {
+        if (active) navigate("/plans", { state, replace: true });
+      }).catch(err => {
+        if (active) setError(controller.signal.aborted ? "時間がかかっています。条件を変えるか再試行してください。"
+          : err instanceof TypeError ? "通信または応答の確認に失敗しました。" : err.message);
+      }).finally(() => clearTimeout(timer));
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(start);
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [request, navigate, attempt]);
 
   function handleCancel() {
-    if (isReplan) {
-      if (!hasValidReplanSession) {
-        navigate("/plans", {
-          replace: true,
-        });
-        return;
-      }
-
-      navigate(`/replan/${request.planId}`, {
-        state: request.originalSession,
-        replace: true,
-      });
-
-      return;
-    }
-
-    navigate("/search", {
-      state: request,
-      replace: true,
-    });
-  }
-
-  // 開発用の結果表示
-
-  function handleDemoResult() {
-    if (isReplan) {
-      if (!hasValidReplanSession) {
-        return;
-      }
-
-      navigate(`/replan/${request.planId}`, {
-        state: {
-          ...request.originalSession,
-          replanResult: {
-            isMock: true,
-            strategy: request.strategy,
-            completedStopIds:
-              request.completedStopIds ?? [],
-            remainingStopIds:
-              request.remainingStopIds ?? [],
-          },
-        },
-        replace: true,
-      });
-
-      return;
-    }
-
-    navigate("/plans", {
-      state: request,
-      replace: true,
-    });
+    navigate("/search", {state: request, replace: true});
   }
 
   return (
@@ -138,8 +71,11 @@ export default function CalculatingPage() {
         <span>PhotoCycle</span>
       </header>
 
-      <div className="calculating-content">
-
+      {error ? <div className="calculating-content" role="alert">
+        <p>{error}</p>
+        <button type="button" className="calculating-demo-button"
+          onClick={() => {setError(""); retry(n => n+1)}}>再試行</button>
+      </div> : <div className="calculating-content">
         {/* 天体アニメーション */}
 
         <div
@@ -158,23 +94,14 @@ export default function CalculatingPage() {
         {/* タイトル */}
 
         <section className="calculating-intro">
-          <h1>
-            {isReplan
-              ? "撮影プランを再計算中"
-              : "撮影プランを計算中"}
-          </h1>
-
-          <p>
-            {isReplan
-              ? "残りの撮影プランを見直しています"
-              : "特別な瞬間を探しています"}
-          </p>
+          <h1>撮影プランを計算中</h1>
+          <p>撮影時刻に間に合う地点を探しています</p>
         </section>
 
         {/* 計算項目 */}
 
         <div className="calculating-stages">
-          {stages.map((stage) => (
+          {searchStages.map((stage) => (
             <div
               className="calculating-stage"
               key={stage.id}
@@ -194,48 +121,7 @@ export default function CalculatingPage() {
           ))}
         </div>
 
-        {/* 再計算時の引き継ぎ情報 */}
-
-        {isReplan && hasValidReplanSession && (
-          <p className="calculating-note">
-            撮影済み：
-            {request.completedStopIds?.length ?? 0}地点
-            {" ／ "}
-            残り：
-            {request.remainingStopIds?.length ?? 0}地点
-          </p>
-        )}
-
-        {isReplan && !hasValidReplanSession && (
-          <p className="calculating-note">
-            撮影情報が見つかりません。
-            キャンセルして戻ってください。
-          </p>
-        )}
-
-        {/* API未接続の案内 */}
-
-        <p className="calculating-note">
-          {isReplan
-            ? "再計算APIは未接続です"
-            : "計算APIは未接続です"}
-        </p>
-
-        {/* 開発モード専用ボタン */}
-
-        {import.meta.env.DEV &&
-          (!isReplan || hasValidReplanSession) && (
-            <button
-              type="button"
-              className="calculating-demo-button"
-              onClick={handleDemoResult}
-            >
-              {isReplan
-                ? "サンプル再計算結果を表示 →"
-                : "サンプルプランを表示 →"}
-            </button>
-          )}
-      </div>
+      </div>}
 
       {/* 固定フッター */}
 
@@ -245,7 +131,7 @@ export default function CalculatingPage() {
           className="calculating-cancel-button"
           onClick={handleCancel}
         >
-          キャンセル
+          {error ? "条件を変更する" : "キャンセル"}
         </button>
       </footer>
 

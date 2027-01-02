@@ -4,7 +4,6 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { mockPlans } from "../mocks/mockPlans";
 import type { Plan } from "../mocks/mockPlans";
 import "../styles/CompletionPage.css";
 
@@ -21,9 +20,7 @@ export default function CompletionPage() {
   const plan: Plan | undefined =
     session?.activePlan?.id === session?.planId
       ? session?.activePlan
-      : mockPlans.find(
-          (item) => item.id === session?.planId
-        );
+      : undefined;
 
   const completedStopIds: string[] =
     session?.completedStopIds ?? [];
@@ -47,7 +44,7 @@ export default function CompletionPage() {
       ...plan,
       stops,
       legs,
-      transport: [
+      transport: plan.paths ? plan.transport : [
         ...new Set(legs.map((leg) => leg.mode)),
       ].join("・"),
     };

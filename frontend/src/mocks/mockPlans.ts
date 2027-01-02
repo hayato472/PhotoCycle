@@ -1,6 +1,6 @@
 
 
-export type Composition = "真上" | "間" | "背後" | "横";
+export type Composition = "指定なし" | "真上" | "間" | "背後" | "横";
 
 export type Stop = {
   id: string;
@@ -28,6 +28,12 @@ export type Plan = {
   transport: string;
   stops: Stop[];
   legs: Leg[];
+  paths?: { bike: boolean; points: [number, number][] }[];
+  body?: "sun" | "moon";
+  score?: number;
+  distance?: number;
+  arrival?: string;
+  stations?: string;
 };
 
 const redBrick = {
