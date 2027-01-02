@@ -23,7 +23,9 @@ from src.controller.weather_controller import router as weather_router
 from src.controller.candidate_controller import router as candidate_router
 
 from src.algorithm.raycasting import RaycastingEngine
-
+from src.controller.readiness_controller import (
+    router as readiness_router,
+)
 from src.service.visibility_service import VisibilityService
 from src.service.astronomy_service import AstronomyService
 from src.service.celestial_visibility_service import (
@@ -50,6 +52,7 @@ from src.repository.landmark_repository import LandmarkRepository
 from src.service.shooting_search_service import ShootingSearchService
 from src.controller.shooting_controller import router as shooting_router
 
+from fastapi.middleware.cors import CORSMiddleware
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -409,6 +412,17 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+cors_origins = get_settings().resolved_cors_origins
+
+if cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "Authorization"],
+        max_age=600,
+    )
 
 app.include_router(visibility_router)
 app.include_router(astronomy_router)
@@ -419,7 +433,7 @@ app.include_router(weather_router)
 app.include_router(bikeshare_router)
 app.include_router(routing_router)
 app.include_router(shooting_router)
-
+app.include_router(readiness_router)
 
 @app.get("/api/health")
 def health():
