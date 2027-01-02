@@ -132,3 +132,107 @@ warmのペア差 clear−reuse の中央値をendpoint/route合計msで示す。
 これはこの介入条件でのroute間再利用の寄与を示唆するが、本番baseline比較でもregressionの原因特定でもない。両キャッシュを同時に消し、route内再利用は残るため完全なcache-offではない。endpoint時間には消去処理を含み、routeタイマーには含まない。5組、固定資産、非専用ホスト、共有OSキャッシュと計測オーバーヘッドの制約があり、p95目標や一般的な削減量は未確定。生JSONは一時ファイル /tmp/photocycle-clear-rep-1.json と -2.json。
 
 実行例: MALLOC_ARENA_MAX=2 OPENBLAS_NUM_THREADS=1 PYTHONPATH=backend:preprocessing/validation backend/.venv/bin/python -u benchmark_shooting_plan_clear.py /tmp/photocycle-clear-rep-1.json 5
+
+## 2027-01-02 追試　キャッシュの制御実験
+
+### 測定条件と再開方法
+
+基準は 745460a。リアルタイム取得を止め、保存済み GBFS を既存の BenchmarkEnvironment で供給し、時計を 2026-12-30 11:08:01.334474 UTC に固定した。天気取得は無効。外部 HTTP 通信なしで TestClient の POST /api/shooting/plan を計時した。対象は実道路、建物、地形、候補データを使う横浜の推定プランである。
+
+- 基準の出発点は (35.45, 139.63)、撮影時刻は基準日時の19.5時間後。検索中心 (35.45, 139.635)、半径2km、fast、上限20件、最大5地点、準備300秒。
+- short_slack は撮影6分前出発、landmark は red_brick_warehouse_1 を指定。moon_dawn は月・2026-12-31 07時 JST。north は出発緯度35.454、noon は太陽・同日12時 JST、出発点 (35.448, 139.638)。詳細は benchmark_plan_trials.py の cases で管理する。
+- Linux x86_64 の GitHub Codespaces、論理CPU 2、Python 3.12.11、SciPy 1.18.1、NetworkX 3.7、NumPy 2.5.5、FastAPI 0.168.4。OpenBLAS 1スレッド、MALLOC_ARENA_MAX=2。専用ホストではない。
+- 個別レスポンス、GBFS、計測ログは Git 管理外の data/cache/plan_trials に置く。再起動時は PROGRESS、実行ログ末尾と JSONL 件数を確認し、途中のファイルを正常結果に混ぜない。再測定には新しい出力先を使う。データ本体はリポジトリに含めない。
+
+固定入力の SHA-256 は各ディレクトリ以下の通常ファイルをリポジトリ相対パスでバイト順に整列し、sha256sum の出力をさらに sha256sum に通した値。入力ファイル名も対象になる。
+
+~~~text
+data/cache/bikeshare/raw 84d4e3ef0b639f3c8abc59c443938507b97a71ff6fe97dd674f9cff8897ed22a
+data/processed/buildings 680d1b10a30be9905431d101fb3f78ac53d11e4aa370171919974dfe938a784d
+data/processed/routing b7f5af3a757e70db8e2a7f19b8ec0cb48f74a3624367ec5a37a45f8eacf51c31
+data/processed/candidates 0870ba5eedfcc18246f9c1075b00b8ba22047131770bf6e5621a13ae7865d2c4
+data/processed/landmarks 970216bafc5a69bd6f694078ae6cac84114ecc9f415d3296d0230e5187285fcb
+data/processed/terrain 90e75a7e058290d1947fbe932cfb767a9767611b3465ef33c7f89e52fd753ae6
+data/raw/astronomy 75c2ea1b58617a0c32deaaf415d31e37ab725b4c569234e298e75f08f82c3788
+data/raw/geoid 06a8ee35494dfb4f1e6b0c05fa2866cee5d24ba39a46b6b232b2f07ed16af2b7
+~~~
+
+### 再利用の範囲
+
+- build_plan は GeoPoint ごとに最良経路と余裕、または不成立を記録する。経路ごとの RoutingService.search にも始終点ペアをキーにした徒歩・自転車別の辞書がある。この2層は全条件で維持した。
+- プラン内の区間 LRU は道路網オブジェクトと向きのある始終点をキーとし、256件まで RoadRoute または経路なしを保持する。同じ貸出ポートへの徒歩、同じ貸出・返却ペアの自転車、同一終点への徒歩が再利用できる。近接していても座標が違えば区間の共有はしない。
+- 探索木 LRU は道路網と始点ノードのインデックスをキーにし、有向 CSR 上の秒単位の距離・先行ノード配列を保存する。別目的地でも同じ始点の木から経路を復元できる。基準の容量は8。どちらも上限超過時に最も長く参照されていない項目を追い出す。徒歩と自転車は異なる道路網を使う。
+- ContextVar と finally の reset・cache_clear により同期処理の終了や例外で解放する。内側の検索は外側の木を借りる。別プラン間で共有しない。道路網は処理中不変が前提で、ネットワークの差し替えでキーが変わる。インプレース更新への自動追随はない。データ変更時は既存手順でプロセスを再起動する。
+- GBFS の空き、時刻、到着判定、経路全体の順位を静的区間キーに混ぜず、サービスが都度評価する。独立リクエストのコンテキストは分離される。将来プラン内部で子タスクへコンテキストをコピーする場合、同じキャッシュ参照を継承し得るため、並行実行や寿命を別途検証する必要がある。
+
+### キャッシュ条件ごとの結果
+
+A は区間256件・木8件、B は区間のみ無効、C は木のみ無効、D は両方無効。T16 と T32 は区間256件を保って木の上限のみ変更した。無効化はベンチマーク専用の容量0の LRU で行い、実際に呼ぶ探索関数は同じ。各条件を独立プロセスで A、B、D、C、T16、T32 の順に実行した。regular の初回1回と warm 3回ずつ、全24応答の JSON、評価順、各最良経路の RouteView が一致した。距離、所要時間、経路形状、到着可否、推薦結果を含む。
+
+以下は各リクエスト内の集計値の warm 中央値。時間は ms、RSS は初回を含むプロセスの最大 KiB。H/M はヒット数とミス数。通常は始点別 Dijkstra、局所は代替ノード探索の開始、再探索は局所打ち切り後の仮想始点 Dijkstra の呼び出し回数。格納数は5経路目終了時点。下表のヒット・ミス時間は各種別の累積で、区間ミス時間には木の処理も含む。中央値や入れ子の時間を合算しない。
+
+| 条件 | API | 経路計 | 区間H/M | 木H/M | 通常 | 局所 | 再探索 | 格納数(区間/木) | RSS_KiB |
+|---|---|---|---|---|---|---|---|---|---|
+| A | 726.48 | 479.47 | 109/131 | 79/52 | 52 | 29 | 29 | 131/8 | 906716 |
+| B | 880.54 | 645.69 | 0/240 | 181/59 | 59 | 53 | 53 | 0/8 | 908780 |
+| C | 1015.21 | 784.47 | 109/131 | 0/131 | 131 | 29 | 29 | 131/0 | 906952 |
+| D | 1665.19 | 1430.50 | 0/240 | 0/240 | 240 | 53 | 53 | 0/0 | 919192 |
+| T16 | 613.69 | 381.87 | 109/131 | 102/29 | 29 | 29 | 29 | 131/16 | 907356 |
+| T32 | 560.85 | 327.93 | 109/131 | 108/23 | 23 | 29 | 29 | 131/23 | 906416 |
+
+| 条件 | 経路1 | 経路2 | 経路3 | 経路4 | 経路5 | 区間H | 区間M | 木H | 木M |
+|---|---|---|---|---|---|---|---|---|---|
+| A | 141.79 | 61.28 | 67.70 | 169.71 | 37.35 | 0.18 | 461.33 | 0.06 | 269.62 |
+| B | 129.22 | 76.86 | 130.92 | 180.32 | 121.91 | 0 | 627.53 | 0.15 | 284.53 |
+| C | 265.36 | 102.35 | 87.77 | 278.57 | 37.44 | 0.17 | 766.83 | 0 | 575.28 |
+| D | 261.22 | 231.74 | 279.40 | 355.12 | 297.32 | 0 | 1410.62 | 0 | 1052.00 |
+| T16 | 129.20 | 25.78 | 31.03 | 166.10 | 30.09 | 0.15 | 364.93 | 0.08 | 167.99 |
+| T32 | 128.74 | 26.00 | 30.38 | 137.37 | 4.32 | 0.15 | 312.53 | 0.08 | 129.47 |
+
+
+区間無効で通常探索は52回から59回、代替の再探索は29回から53回に増加した。木無効で通常探索は131回になった。単一プランの始点キーは23種類あり、T32 は通常探索を23回に削減し、経路計は479.47から327.93 msに短縮した。局所・再探索は29回のまま。計装ありの短い単一条件の介入であり、多様化前後の速度差すべてをキャッシュだけに帰属できない。
+
+次の比較はこの診断と分離し、計装を付けずに行う。生ログがなくても同じ入力を用意できる環境で再実行できるよう、手順を以下に示す。
+
+### 再実行の準備と診断
+
+リポジトリ直下の Bash で実行する。ベンチマークの本体はこのブランチ上に置く。データと仮想環境は共通、評価コードは各 worktree 内の backend と preprocessing/validation を使用する。既存の未完了ファイルは上書きしない。
+
+~~~bash
+set -euo pipefail
+export OPENBLAS_NUM_THREADS=1 MALLOC_ARENA_MAX=2
+export PYTHONPATH=backend:preprocessing/validation
+py=backend/.venv/bin/python
+out=$(mktemp -d data/cache/plan-rerun.XXXXXX)
+wt=$(mktemp -d /tmp/pc-run.XXXXXX)
+echo "$wt" > "$out/worktrees"
+prepare_version() {
+    local path="$wt/$1"
+    git worktree add -q --detach "$path" "$2"
+    for dir in raw processed cache; do
+        if ! test -e "$path/data/$dir"; then
+            ln -s "$PWD/data/$dir" "$path/data/$dir"
+        fi
+    done
+}
+trial_run() {
+    local root="$wt/$1"
+    shift
+    DATA_DIR="$PWD/data" PYTHONPATH="$root/backend:$root/preprocessing/validation" \
+        "$py" -u benchmark_plan_trials.py "$@"
+}
+prepare_version A 1fa3009
+prepare_version B 745460a
+for dir in data/cache/bikeshare/raw data/processed/{buildings,routing,candidates,landmarks,terrain} data/raw/{astronomy,geoid}; do
+    echo "$dir $(find "$dir" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+done > "$out/assets.txt"
+for mode in A B D C T16 T32; do
+    trial_run B "$out/control-$mode.jsonl" --cache "$mode" --warm 3
+done
+"$py" summarize_plan_trials.py "$out" control
+PYTHONPATH="$wt/B/backend:$wt/B/preprocessing/validation" DATA_DIR="$PWD/data" \
+    "$py" benchmark_plan_grid.py "$out/grid2.jsonl"
+"$py" summarize_plan_trials.py "$out" grid
+~~~
+
+ここで A・B は比較するコードの版。--cache の A～D は別の軸で、すべて版 B に対して上書きする。計測スクリプトは毎回ロードした routing_service.py のパスを標準出力に記録する。外部提供のデータを再配布する手順は含めない。
